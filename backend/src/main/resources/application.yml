@@ -1,0 +1,78 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: universe-life-backend
+  datasource:
+    url: jdbc:mysql://43.142.103.248:3306/ul?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 1010520mao
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/schema.sql
+      data-locations: classpath:sql/seed_data.sql
+      encoding: UTF-8
+  data:
+    redis:
+      host: 43.142.103.248
+      port: 6379
+      password: 1010520mao
+      database: 1
+  mail:
+    host: smtp.163.com
+    port: 465
+    username: 18229923842@163.com
+    password: UHZ5gW5ByDrWdfYV
+    protocol: smtp
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
+      mail.smtp.socketFactory.class: javax.net.ssl.SSLSocketFactory
+      mail.debug: true
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+universe:
+  repository:
+    # memory: memory repository, mysql: MyBatis-Plus repository(default)
+    mode: mysql
+  security:
+    jwt:
+      # demo random value, replace with real key >= 256 bits
+      secret: "j8Dq4xR7nK2pV5mT9wY1bC6zF3hJ0sL4Q8uE2rN7tA5kM9pX"
+      access-token-expire-hour: 2
+      refresh-token-expire-day: 7
+    wechat:
+      oauth:
+        # fill with real wechat oauth app config in production
+        app-id: "wx_demo_oauth_app_id"
+        app-secret: "wx_demo_oauth_secret"
+        callback-token: "wx_demo_callback_token"
+  payment:
+    wechat:
+      # demo random value, replace with real merchant config
+      app-id: "wx_demo_9s7k2m4p"
+      mch-id: "mch_762918"
+      api-key: "wx_key_demo_4n8z1q"
+    alipay:
+      # demo random value, replace with real gateway config
+      app-id: "ali_app_538102"
+      private-key: "ali_private_key_demo_7x3b"
+      public-key: "ali_public_key_demo_2p6d"
+    bank:
+      # demo random value, replace with real bank channel config
+      channel-code: "bank_demo_4102"
+      sign-key: "bank_sign_demo_8m2q"
+  cos:
+    # demo random value, replace with real Tencent COS config
+    secret-id: "cos_sid_demo_19af"
+    secret-key: "cos_skey_demo_31ce"
+    bucket: "universe-life-demo-1300000000"
+    region: "ap-guangzhou"
+  trade:
+    # timeout scan interval in milliseconds
+    timeout-fixed-delay-ms: 300000

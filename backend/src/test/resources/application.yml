@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: jdbc:mysql://43.142.103.248:3306/ul?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 1010520mao
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: 43.142.103.248
+      port: 6379
+      password: 1010520mao
+      database: 1
+
+universe:
+  repository:
+    mode: memory
+  security:
+    jwt:
+      secret: "j8Dq4xR7nK2pV5mT9wY1bC6zF3hJ0sL4Q8uE2rN7tA5kM9pX"
+      access-token-expire-hour: 2
+      refresh-token-expire-day: 7
+  cos:
+    secret-id: "cos_sid_demo_test"
+    secret-key: "cos_skey_demo_test"
+    bucket: "universe-life-demo-1300000000"
+    region: "ap-guangzhou"
