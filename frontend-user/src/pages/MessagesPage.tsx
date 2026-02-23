@@ -18,7 +18,13 @@ import {
   message,
 } from 'antd';
 import {
+  DownloadOutlined,
   ExclamationCircleFilled,
+  FileImageOutlined,
+  FileOutlined,
+  FilePdfOutlined,
+  FileTextOutlined,
+  FileWordOutlined,
   LoadingOutlined,
   MessageOutlined,
   SearchOutlined,
@@ -26,7 +32,7 @@ import {
 import { useSearchParams } from 'react-router-dom';
 import MessageComposer, { type IMessageAttachment } from '../components/ui/MessageComposer';
 import PageSkeleton from '../components/ui/PageSkeleton';
-import { apiGet, apiPost, parseApiError } from '../services/http';
+import { apiGet, apiPost, apiPostForm, parseApiError } from '../services/http';
 import type { IChatFileUploadResult, IChatMessage, IChatSession, ITask } from '../types';
 
 type ChatClientState = 'pending' | 'failed';
@@ -56,6 +62,8 @@ const CHAT_FILE_MAX_SIZE = 100 * 1024 * 1024;
 
 const taskSessionMatcher = /^(?:task_(\d+)_u_\d+_\d+|t(\d+)_\d+_\d+)$/i;
 const messageLinkMatcher = /(https?:\/\/[^\s]+|\/api\/files\/chat\/public\/[^\s]+)/g;
+const attachmentTitleMatcher = /^\[附件\]\s*(.+)$/;
+const imageLinkMatcher = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
 const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
 
 const resolveSessionTitle = (sessionId: string, taskTitleMap: Map<number, string>): string => {
@@ -97,7 +105,39 @@ const renderTextWithBreak = (text: string, keyPrefix: string): ReactNode[] => {
   ));
 };
 
-const renderMessageContent = (content: string): ReactNode[] => {
+const isImageLink = (url: string): boolean => {
+  if (imageLinkMatcher.test(url)) {
+    return true;
+  }
+  return url.includes('/api/files/chat/public/') && /(png|jpe?g|gif|webp|bmp|svg)/i.test(url);
+};
+
+const getFileExt = (fileName: string, fileUrl: string): string => {
+  const source = (fileName || fileUrl).split('?')[0];
+  const index = source.lastIndexOf('.');
+  if (index < 0) {
+    return '';
+  }
+  return source.slice(index + 1).toLowerCase();
+};
+
+const renderFileIcon = (ext: string): ReactNode => {
+  if (ext === 'pdf') {
+    return <FilePdfOutlined />;
+  }
+  if (ext === 'doc' || ext === 'docx') {
+    return <FileWordOutlined />;
+  }
+  if (ext === 'txt' || ext === 'md') {
+    return <FileTextOutlined />;
+  }
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return <FileImageOutlined />;
+  }
+  return <FileOutlined />;
+};
+
+const renderLinkText = (content: string, keyPrefix: string): ReactNode[] => {
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let linkIndex = 0;
@@ -128,6 +168,61 @@ const renderMessageContent = (content: string): ReactNode[] => {
   }
 
   return nodes.length > 0 ? nodes : renderTextWithBreak(content, 'txt-full');
+};
+
+const renderMessageContent = (content: string): ReactNode[] => {
+  const blocks = content.split(/\n{2,}/);
+  const nodes: ReactNode[] = [];
+
+  blocks.forEach((block, index) => {
+    const trimmedBlock = block.trim();
+    if (!trimmedBlock) {
+      return;
+    }
+    const lines = trimmedBlock.split('\n');
+    const attachmentMatch = lines[0]?.match(attachmentTitleMatcher);
+    const fileUrl = (lines[1] ?? '').trim();
+    if (attachmentMatch && fileUrl) {
+      const fileName = attachmentMatch[1].trim() || '附件';
+      if (isImageLink(fileUrl)) {
+        nodes.push(
+          <a key={`img-${index}`} href={fileUrl} target="_blank" rel="noreferrer" className="message-image-link">
+            <img src={fileUrl} alt={fileName} className="message-content-image" />
+          </a>,
+        );
+        return;
+      }
+      const ext = getFileExt(fileName, fileUrl);
+      nodes.push(
+        <a key={`file-${index}`} href={fileUrl} target="_blank" rel="noreferrer" className="message-file-card">
+          <span className="message-file-icon">{renderFileIcon(ext)}</span>
+          <span className="message-file-info">
+            <Typography.Text className="message-file-name" ellipsis={{ tooltip: fileName }}>
+              {fileName}
+            </Typography.Text>
+            <Typography.Text type="secondary" className="message-file-meta">
+              {ext ? ext.toUpperCase() : 'FILE'}
+            </Typography.Text>
+          </span>
+          <span className="message-file-action">
+            <DownloadOutlined />
+            下载
+          </span>
+        </a>,
+      );
+      return;
+    }
+    nodes.push(
+      <span key={`txt-${index}`} className="message-text-block">
+        {renderLinkText(trimmedBlock, `seg-${index}`)}
+      </span>,
+    );
+  });
+
+  if (nodes.length > 0) {
+    return nodes;
+  }
+  return renderLinkText(content, 'txt-full');
 };
 
 const MessagesPage = () => {
@@ -320,7 +415,7 @@ const MessagesPage = () => {
     const formData = new window.FormData();
     formData.append('file', file);
     try {
-      const result = await apiPost<IChatFileUploadResult>('/api/files/chat/upload', formData);
+      const result = await apiPostForm<IChatFileUploadResult>('/api/files/chat/upload', formData);
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         fileName: result.originalFileName || file.name,
@@ -556,7 +651,7 @@ const MessagesPage = () => {
                                       onClick={() => void retryFailedMessage(item)}
                                     />
                                   ) : null}
-                                  {renderMessageContent(item.content)}
+                                  <div className="message-content-body">{renderMessageContent(item.content)}</div>
                                 </div>
                               </div>
                             </List.Item>

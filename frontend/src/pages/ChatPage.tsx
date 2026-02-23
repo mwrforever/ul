@@ -13,7 +13,19 @@
   Typography,
   message,
 } from 'antd';
-import { ExclamationCircleFilled, LoadingOutlined, MessageOutlined, MoreOutlined, SearchOutlined } from '@ant-design/icons';
+import {
+  DownloadOutlined,
+  ExclamationCircleFilled,
+  FileImageOutlined,
+  FileOutlined,
+  FilePdfOutlined,
+  FileTextOutlined,
+  FileWordOutlined,
+  LoadingOutlined,
+  MessageOutlined,
+  MoreOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,7 +34,7 @@ import { apiGet, apiPost, apiPostForm } from '../services/http';
 import { createChatClient } from '../services/ws';
 import RefreshButton from '../components/RefreshButton';
 import type { TRootState } from '../store';
-import type { IChatFileUploadResult, IChatMessage, IChatSession, IOrder, ITask } from '../types/api';
+import type { IAppeal, IChatFileUploadResult, IChatMessage, IChatSession, IOrder, IPageResult, ITask } from '../types/api';
 
 type ChatClientState = 'pending' | 'failed';
 
@@ -50,8 +62,9 @@ const CHAT_FILE_MAX_SIZE = 100 * 1024 * 1024;
 
 const taskSessionMatcher = /^(?:task_(\d+)_u_(\d+)_(\d+)|t(\d+)_(\d+)_(\d+))$/i;
 const orderSessionMatcher = /^order_(\d+)$/i;
-const appealSessionMatcher = /^ap_/i;
+const appealSessionMatcher = /^ap_([0-9a-z]+)_s_[0-9a-z]+_u_([0-9a-z]+)$/i;
 const messageLinkMatcher = /(https?:\/\/[^\s]+|\/api\/files\/chat\/public\/[^\s]+)/g;
+const attachmentTitleMatcher = /^\[附件\]\s*(.+)$/;
 const imageLinkMatcher = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
 const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
 
@@ -82,10 +95,45 @@ const roleSuffix = (viewerUserId: number | null, publisherUserId?: number, worke
   return '需求方或接单方';
 };
 
+const decodeBase36Id = (raw?: string): number | null => {
+  if (!raw) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 36);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const resolveOrderSide = (participantUserId: number | null, order?: IOrder): string | null => {
+  if (!order || !participantUserId) {
+    return null;
+  }
+  if (participantUserId === order.workerUserId) {
+    return '接单方';
+  }
+  if (participantUserId === order.publisherUserId) {
+    return '需求方';
+  }
+  return null;
+};
+
+const parseAppealSession = (sessionId: string): { appealId: number; participantUserId: number } | null => {
+  const matched = sessionId.match(appealSessionMatcher);
+  if (!matched) {
+    return null;
+  }
+  const appealId = decodeBase36Id(matched[1]);
+  const participantUserId = decodeBase36Id(matched[2]);
+  if (!appealId || !participantUserId) {
+    return null;
+  }
+  return { appealId, participantUserId };
+};
+
 const resolveSessionTitle = (
   sessionId: string,
   taskTitleMap: Map<number, string>,
   orderMap: Map<number, IOrder>,
+  appealOrderMap: Map<number, number>,
   viewerUserId: number | null,
 ): string => {
   const taskMatch = sessionId.match(taskSessionMatcher);
@@ -108,8 +156,16 @@ const resolveSessionTitle = (
     return `订单会话 #${orderId}`;
   }
 
-  if (appealSessionMatcher.test(sessionId)) {
-    return `申诉会话（${sessionId}）`;
+  const appealSession = parseAppealSession(sessionId);
+  if (appealSession) {
+    const orderId = appealOrderMap.get(appealSession.appealId);
+    const order = orderId ? orderMap.get(orderId) : undefined;
+    if (order) {
+      const title = taskTitleMap.get(order.taskId) || `需求 #${order.taskId}`;
+      const side = resolveOrderSide(appealSession.participantUserId, order) ?? roleSuffix(viewerUserId, order.publisherUserId, order.workerUserId);
+      return `${title}（${side}）`;
+    }
+    return `申诉会话 #${appealSession.appealId}`;
   }
 
   return `会话 ${sessionId}`;
@@ -131,7 +187,32 @@ const renderTextWithBreak = (text: string, keyPrefix: string): ReactNode[] => {
   ));
 };
 
-const renderMessageContent = (content: string): ReactNode[] => {
+const getFileExt = (fileName: string, fileUrl: string): string => {
+  const source = (fileName || fileUrl).split('?')[0];
+  const index = source.lastIndexOf('.');
+  if (index < 0) {
+    return '';
+  }
+  return source.slice(index + 1).toLowerCase();
+};
+
+const renderFileIcon = (ext: string): ReactNode => {
+  if (ext === 'pdf') {
+    return <FilePdfOutlined />;
+  }
+  if (ext === 'doc' || ext === 'docx') {
+    return <FileWordOutlined />;
+  }
+  if (ext === 'txt' || ext === 'md') {
+    return <FileTextOutlined />;
+  }
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return <FileImageOutlined />;
+  }
+  return <FileOutlined />;
+};
+
+const renderLinkText = (content: string, keyPrefix: string): ReactNode[] => {
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let linkIndex = 0;
@@ -165,7 +246,62 @@ const renderMessageContent = (content: string): ReactNode[] => {
     nodes.push(...renderTextWithBreak(content.slice(cursor), `txt-tail-${linkIndex}`));
   }
 
-  return nodes.length > 0 ? nodes : renderTextWithBreak(content, 'txt-full');
+  return nodes.length > 0 ? nodes : renderTextWithBreak(content, keyPrefix);
+};
+
+const renderMessageContent = (content: string): ReactNode[] => {
+  const blocks = content.split(/\n{2,}/);
+  const nodes: ReactNode[] = [];
+
+  blocks.forEach((block, index) => {
+    const trimmedBlock = block.trim();
+    if (!trimmedBlock) {
+      return;
+    }
+    const lines = trimmedBlock.split('\n');
+    const attachmentMatch = lines[0]?.match(attachmentTitleMatcher);
+    const fileUrl = (lines[1] ?? '').trim();
+    if (attachmentMatch && fileUrl) {
+      const fileName = attachmentMatch[1].trim() || '附件';
+      if (isImageLink(fileUrl)) {
+        nodes.push(
+          <a key={`img-link-${index}`} href={fileUrl} target="_blank" rel="noreferrer">
+            <img src={fileUrl} alt={fileName} className="admin-chat-image" />
+          </a>,
+        );
+        return;
+      }
+      const ext = getFileExt(fileName, fileUrl);
+      nodes.push(
+        <a key={`file-link-${index}`} href={fileUrl} target="_blank" rel="noreferrer" className="admin-chat-file-card">
+          <span className="admin-chat-file-icon">{renderFileIcon(ext)}</span>
+          <span className="admin-chat-file-info">
+            <Typography.Text className="admin-chat-file-name" ellipsis={{ tooltip: fileName }}>
+              {fileName}
+            </Typography.Text>
+            <Typography.Text type="secondary" className="admin-chat-file-meta">
+              {ext ? ext.toUpperCase() : 'FILE'}
+            </Typography.Text>
+          </span>
+          <span className="admin-chat-file-action">
+            <DownloadOutlined />
+            下载
+          </span>
+        </a>,
+      );
+      return;
+    }
+    nodes.push(
+      <span key={`text-${index}`} className="admin-chat-text-block">
+        {renderLinkText(trimmedBlock, `seg-${index}`)}
+      </span>,
+    );
+  });
+
+  if (nodes.length > 0) {
+    return nodes;
+  }
+  return renderLinkText(content, 'txt-full');
 };
 
 const ChatPage = () => {
@@ -210,6 +346,14 @@ const ChatPage = () => {
   const orderQuery = useQuery({
     queryKey: ['admin-chat-order-map'],
     queryFn: async (): Promise<IOrder[]> => apiGet<IOrder[]>('/api/admin/orders'),
+    staleTime: 30_000,
+  });
+
+  const appealQuery = useQuery({
+    queryKey: ['admin-chat-appeal-map'],
+    queryFn: async (): Promise<IPageResult<IAppeal>> => apiGet<IPageResult<IAppeal>>('/api/admin/appeals', {
+      params: { pageNo: 1, pageSize: 1000 },
+    }),
     staleTime: 30_000,
   });
 
@@ -385,13 +529,21 @@ const ChatPage = () => {
     return map;
   }, [orderQuery.data]);
 
+  const appealOrderMap = useMemo(() => {
+    const map = new Map<number, number>();
+    (appealQuery.data?.records ?? []).forEach((appeal) => {
+      map.set(appeal.id, appeal.orderId);
+    });
+    return map;
+  }, [appealQuery.data]);
+
   const resolvedSessions = useMemo<IResolvedSession[]>(() => {
     return (sessionQuery.data ?? []).map((item) => ({
       ...item,
-      resolvedTitle: resolveSessionTitle(item.sessionId, taskTitleMap, orderMap, userId),
+      resolvedTitle: resolveSessionTitle(item.sessionId, taskTitleMap, orderMap, appealOrderMap, userId),
       lastMessageLower: String(item.lastMessage ?? '').toLowerCase(),
     }));
-  }, [orderMap, sessionQuery.data, taskTitleMap, userId]);
+  }, [appealOrderMap, orderMap, sessionQuery.data, taskTitleMap, userId]);
 
   const visibleSessions = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -551,6 +703,7 @@ const ChatPage = () => {
           <RefreshButton
             onRefresh={async () => {
               await sessionQuery.refetch();
+              await appealQuery.refetch();
               if (selectedSessionId) {
                 await historyQuery.refetch();
               }
@@ -681,7 +834,7 @@ const ChatPage = () => {
                                   {mine && item.clientState === 'failed' ? (
                                     <ExclamationCircleFilled className="admin-message-inline-status failed" title={item.errorMessage || '发送失败'} />
                                   ) : null}
-                                  {renderMessageContent(item.content)}
+                                  <div className="admin-message-content-body">{renderMessageContent(item.content)}</div>
                                 </div>
                               </div>
                             </List.Item>

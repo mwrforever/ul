@@ -1,8 +1,8 @@
 package com.universe.life.interfaces.rest.dto.app;
 
+import lombok.Data;
+
+@Data
 public class AppChatReadDTO {
     private Long lastReadSeq;
-
-    public Long getLastReadSeq() { return lastReadSeq; }
-    public void setLastReadSeq(Long lastReadSeq) { this.lastReadSeq = lastReadSeq; }
 }
