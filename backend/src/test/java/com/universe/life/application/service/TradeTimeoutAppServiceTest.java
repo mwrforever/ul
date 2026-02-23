@@ -1,6 +1,8 @@
 package com.universe.life.application.service;
 
 import com.universe.life.domain.repository.OrderRepository;
+import com.universe.life.interfaces.rest.dto.PayDTO;
+import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import com.universe.life.interfaces.rest.dto.UserRegisterDTO;
 import java.math.BigDecimal;
@@ -20,6 +22,8 @@ class TradeTimeoutAppServiceTest {
     @Autowired
     private TradeAppService tradeAppService;
     @Autowired
+    private PaymentAppService paymentAppService;
+    @Autowired
     private OrderRepository orderRepository;
 
     @Test
@@ -32,6 +36,7 @@ class TradeTimeoutAppServiceTest {
 
         Long waitConfirmOrderId = createOrder();
         tradeAppService.approveOrder(waitConfirmOrderId);
+        payDeposit(waitConfirmOrderId);
         tradeAppService.submitOrder(waitConfirmOrderId);
         var waitConfirmOrder = orderRepository.findById(waitConfirmOrderId).orElseThrow();
         waitConfirmOrder.setSubmitTime(LocalDateTime.now().minusHours(49));
@@ -77,5 +82,19 @@ class TradeTimeoutAppServiceTest {
         taskAppService.markTaskRecruiting(taskId);
         taskAppService.applyTask(taskId, workerId);
         return tradeAppService.createOrderAfterApply(taskId, workerId);
+    }
+
+    private void payDeposit(Long orderId) {
+        var order = tradeAppService.queryOrderDetail(orderId);
+        PayDTO payDTO = new PayDTO();
+        payDTO.setUserId(order.getPublisherUserId());
+        payDTO.setOrderId(orderId);
+        payDTO.setPaymentType("ALIPAY");
+        payDTO.setAmount(order.getAmount().multiply(new BigDecimal("0.5")));
+        Long paymentId = paymentAppService.createPayment(payDTO);
+        PaymentCallbackDTO callbackDTO = new PaymentCallbackDTO();
+        callbackDTO.setPaymentId(paymentId);
+        callbackDTO.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(callbackDTO);
     }
 }

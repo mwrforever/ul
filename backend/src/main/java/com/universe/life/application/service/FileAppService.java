@@ -2,6 +2,7 @@ package com.universe.life.application.service;
 
 import com.universe.life.common.exception.BizException;
 import com.universe.life.interfaces.rest.dto.AvatarUploadResultDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileUploadResultDTO;
 import com.universe.life.interfaces.rest.dto.FileDownloadUrlDTO;
 import com.universe.life.interfaces.rest.dto.FileUploadPolicyDTO;
 import com.universe.life.interfaces.rest.dto.FileUploadPolicyRequestDTO;
@@ -31,6 +32,7 @@ public class FileAppService {
     private static final int DOWNLOAD_EXPIRE_MINUTES = 15;
     private static final int UPLOAD_EXPIRE_MINUTES = 30;
     private static final long AVATAR_MAX_SIZE = 2 * 1024 * 1024;
+    private static final long CHAT_FILE_MAX_SIZE = 100L * 1024L * 1024L;
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
             "image/png",
             "image/jpeg",
@@ -41,16 +43,19 @@ public class FileAppService {
     private final String region;
     private final String secretKey;
     private final Path avatarStoreDir;
+    private final Path chatFileStoreDir;
 
     public FileAppService(
             @Value("${universe.cos.bucket}") String bucket,
             @Value("${universe.cos.region}") String region,
             @Value("${universe.cos.secret-key}") String secretKey,
-            @Value("${universe.file.avatar-dir:uploads/avatar}") String avatarDir) {
+            @Value("${universe.file.avatar-dir:uploads/avatar}") String avatarDir,
+            @Value("${universe.file.chat-dir:uploads/chat}") String chatDir) {
         this.bucket = bucket;
         this.region = region;
         this.secretKey = secretKey;
         this.avatarStoreDir = Paths.get(avatarDir).toAbsolutePath().normalize();
+        this.chatFileStoreDir = Paths.get(chatDir).toAbsolutePath().normalize();
     }
 
     public FileUploadPolicyDTO createUploadPolicy(FileUploadPolicyRequestDTO requestDTO) {
@@ -81,7 +86,28 @@ public class FileAppService {
             Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
             return new AvatarUploadResultDTO("/api/files/avatar/" + fileName, fileName, LocalDateTime.now());
         } catch (IOException exception) {
-            throw new BizException(500, "avatar upload failed");
+            throw new BizException(500, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_UPLOAD_FAILED);
+        }
+    }
+
+    public ChatFileUploadResultDTO uploadChatFile(MultipartFile file) {
+        validateChatFile(file);
+        try {
+            Files.createDirectories(chatFileStoreDir);
+            String originalName = file.getOriginalFilename();
+            String ext = getExtension(originalName);
+            String fileName = UUID.randomUUID() + ext;
+            Path target = chatFileStoreDir.resolve(fileName).normalize();
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+            return new ChatFileUploadResultDTO(
+                    "/api/files/chat/public/" + fileName,
+                    fileName,
+                    safeOriginalName(originalName),
+                    file.getSize(),
+                    file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
+                    LocalDateTime.now());
+        } catch (IOException exception) {
+            throw new BizException(500, "chat file upload failed");
         }
     }
 
@@ -89,11 +115,23 @@ public class FileAppService {
         try {
             Path path = avatarStoreDir.resolve(fileName).normalize();
             if (!path.startsWith(avatarStoreDir) || !Files.exists(path)) {
-                throw new BizException(404, "avatar not found");
+                throw new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_NOT_FOUND);
             }
             return new UrlResource(path.toUri());
         } catch (Exception exception) {
-            throw new BizException(404, "avatar not found");
+            throw new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_NOT_FOUND);
+        }
+    }
+
+    public Resource loadChatFile(String fileName) {
+        try {
+            Path path = chatFileStoreDir.resolve(fileName).normalize();
+            if (!path.startsWith(chatFileStoreDir) || !Files.exists(path)) {
+                throw new BizException(404, "chat file not found");
+            }
+            return new UrlResource(path.toUri());
+        } catch (Exception exception) {
+            throw new BizException(404, "chat file not found");
         }
     }
 
@@ -107,17 +145,44 @@ public class FileAppService {
         };
     }
 
+    public MediaType resolveDownloadMediaType(Resource resource, String fileName) {
+        try {
+            String detected = Files.probeContentType(Paths.get(resource.getFile().toURI()));
+            if (detected != null && !detected.isBlank()) {
+                return MediaType.parseMediaType(detected);
+            }
+        } catch (Exception ignored) {
+        }
+        return resolveMediaType(fileName);
+    }
+
     private void validateAvatar(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BizException(400, "avatar file is empty");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_FILE_EMPTY);
         }
         if (file.getSize() > AVATAR_MAX_SIZE) {
-            throw new BizException(400, "avatar file too large");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_FILE_TOO_LARGE);
         }
         String contentType = file.getContentType();
         if (contentType == null || !ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase())) {
-            throw new BizException(400, "avatar file type not supported");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AVATAR_FILE_TYPE_NOT_SUPPORTED);
         }
+    }
+
+    private void validateChatFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException(400, "chat file is empty");
+        }
+        if (file.getSize() > CHAT_FILE_MAX_SIZE) {
+            throw new BizException(400, "chat file too large");
+        }
+    }
+
+    private String safeOriginalName(String originalName) {
+        if (originalName == null || originalName.isBlank()) {
+            return "file";
+        }
+        return originalName.replace("\\", "_").replace("/", "_");
     }
 
     private String buildObjectKey(String fileName) {

@@ -9,5 +9,6 @@ public enum OrderStatus {
     COMPLETED,
     DISPUTING,
     CANCELED,
-    ABANDONED
+    ABANDONED,
+    WAIT_PAY
 }

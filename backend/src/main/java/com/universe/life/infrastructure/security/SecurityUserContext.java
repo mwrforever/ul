@@ -11,7 +11,7 @@ public class SecurityUserContext {
     public Long requireUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthUserPrincipal principal)) {
-            throw new BizException(401, "unauthorized");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.UNAUTHORIZED);
         }
         return principal.userId();
     }
@@ -24,3 +24,4 @@ public class SecurityUserContext {
         return principal.username();
     }
 }
+

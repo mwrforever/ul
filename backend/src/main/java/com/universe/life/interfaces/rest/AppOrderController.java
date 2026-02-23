@@ -1,13 +1,16 @@
 package com.universe.life.interfaces.rest;
 
 import com.universe.life.application.service.TradeAppService;
+import com.universe.life.application.service.UserAppService;
 import com.universe.life.common.exception.BizException;
 import com.universe.life.common.dto.ApiResponseDTO;
 import com.universe.life.domain.entity.OrderEntity;
 import com.universe.life.domain.entity.OrderExecutionEntity;
+import com.universe.life.domain.enums.OrderStatus;
 import com.universe.life.infrastructure.security.SecurityUserContext;
 import com.universe.life.interfaces.rest.dto.OrderDeliverDTO;
 import com.universe.life.interfaces.rest.dto.OrderProgressSubmitDTO;
+import com.universe.life.interfaces.rest.dto.app.AppOrderCancelDTO;
 import com.universe.life.interfaces.rest.dto.app.AppOrderDeliverDTO;
 import com.universe.life.interfaces.rest.dto.app.AppOrderProgressDTO;
 import jakarta.validation.Valid;
@@ -24,10 +27,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AppOrderController {
 
     private final TradeAppService tradeAppService;
+    private final UserAppService userAppService;
     private final SecurityUserContext securityUserContext;
 
-    public AppOrderController(TradeAppService tradeAppService, SecurityUserContext securityUserContext) {
+    public AppOrderController(
+            TradeAppService tradeAppService,
+            UserAppService userAppService,
+            SecurityUserContext securityUserContext) {
         this.tradeAppService = tradeAppService;
+        this.userAppService = userAppService;
         this.securityUserContext = securityUserContext;
     }
 
@@ -72,6 +80,20 @@ public class AppOrderController {
         return ApiResponseDTO.success(tradeAppService.confirmOrder(orderId));
     }
 
+    @PostMapping("/{orderId}/approve")
+    public ApiResponseDTO<OrderEntity> approveOrder(@PathVariable Long orderId) {
+        Long currentUserId = securityUserContext.requireUserId();
+        assertPublisherOwnership(orderId, currentUserId);
+        return ApiResponseDTO.success(tradeAppService.approveOrder(orderId));
+    }
+
+    @PostMapping("/{orderId}/reject")
+    public ApiResponseDTO<OrderEntity> rejectOrder(@PathVariable Long orderId) {
+        Long currentUserId = securityUserContext.requireUserId();
+        assertPublisherOwnership(orderId, currentUserId);
+        return ApiResponseDTO.success(tradeAppService.rejectOrder(orderId));
+    }
+
     @PostMapping("/{orderId}/back")
     public ApiResponseDTO<OrderEntity> backOrder(@PathVariable Long orderId) {
         Long currentUserId = securityUserContext.requireUserId();
@@ -86,10 +108,37 @@ public class AppOrderController {
         return ApiResponseDTO.success(tradeAppService.enterDisputing(orderId));
     }
 
+    @PostMapping("/{orderId}/cancel")
+    public ApiResponseDTO<OrderEntity> cancelOrder(
+            @PathVariable Long orderId,
+            @RequestBody(required = false) AppOrderCancelDTO request) {
+        Long currentUserId = securityUserContext.requireUserId();
+        assertOrderOwnership(orderId, currentUserId);
+        OrderEntity order = tradeAppService.queryOrderDetail(orderId);
+        if (OrderStatus.WAIT_RECEIVE == order.getStatus()) {
+            if (currentUserId.equals(order.getPublisherUserId())) {
+                throw new BizException(400, "publisher cannot cancel in wait receive");
+            }
+            if (currentUserId.equals(order.getWorkerUserId())) {
+                String payPassword = request == null ? null : request.getPayPassword();
+                userAppService.verifyPayPassword(currentUserId, payPassword);
+            }
+        }
+        return ApiResponseDTO.success(tradeAppService.cancelOrder(orderId));
+    }
+
     private void assertOrderOwnership(Long orderId, Long userId) {
         OrderEntity order = tradeAppService.queryOrderDetail(orderId);
         if (!userId.equals(order.getPublisherUserId()) && !userId.equals(order.getWorkerUserId())) {
-            throw new BizException(403, "order permission denied");
+            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.ORDER_PERMISSION_DENIED);
+        }
+    }
+
+    private void assertPublisherOwnership(Long orderId, Long userId) {
+        OrderEntity order = tradeAppService.queryOrderDetail(orderId);
+        if (!userId.equals(order.getPublisherUserId())) {
+            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.ORDER_PERMISSION_DENIED);
         }
     }
 }
+

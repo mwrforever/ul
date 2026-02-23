@@ -1,5 +1,6 @@
 package com.universe.life.application.service;
 
+import com.universe.life.common.exception.BizException;
 import com.universe.life.domain.entity.ChatMessageEntity;
 import com.universe.life.domain.entity.ChatSessionViewEntity;
 import com.universe.life.domain.repository.ChatRepository;
@@ -12,10 +13,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ChatAppService {
+
+    private static final int MAX_SESSION_ID_LENGTH = 64;
+    private static final int MAX_MESSAGE_CONTENT_LENGTH = 10000;
 
     private final ChatRepository chatRepository;
     private final ChatSessionViewRepository chatSessionViewRepository;
@@ -27,15 +32,25 @@ public class ChatAppService {
     }
 
     public ChatMessageEntity sendMessage(ChatSendDTO chatSendDTO) {
+        String sessionId = chatSendDTO.getSessionId();
+        Long senderId = chatSendDTO.getSenderId();
+        String content = chatSendDTO.getContent();
+        validateSendPayload(sessionId, senderId, content);
+        ensureSenderCanSend(sessionId, senderId);
+
         ChatMessageEntity chatMessageEntity = new ChatMessageEntity();
-        chatMessageEntity.setSessionId(chatSendDTO.getSessionId());
-        chatMessageEntity.setSenderId(chatSendDTO.getSenderId());
-        chatMessageEntity.setContent(chatSendDTO.getContent());
+        chatMessageEntity.setSessionId(sessionId.trim());
+        chatMessageEntity.setSenderId(senderId);
+        chatMessageEntity.setContent(content.trim());
         chatMessageEntity.setSeq(seqGenerator.incrementAndGet());
         chatMessageEntity.setCreateTime(LocalDateTime.now());
-        ChatMessageEntity saved = chatRepository.saveMessage(chatMessageEntity);
-        updateSessionViewsAfterMessage(saved);
-        return saved;
+        try {
+            ChatMessageEntity saved = chatRepository.saveMessage(chatMessageEntity);
+            updateSessionViewsAfterMessage(saved);
+            return saved;
+        } catch (DataAccessException dataAccessException) {
+            throw new BizException(500, "chat send failed");
+        }
     }
 
     public List<ChatMessageEntity> queryMessageList(String sessionId, int pageNo, int pageSize) {
@@ -148,5 +163,34 @@ public class ChatAppService {
         view.setDeleted(0);
         view.setVersion(0);
         return view;
+    }
+
+    private void validateSendPayload(String sessionId, Long senderId, String content) {
+        if (senderId == null || senderId <= 0) {
+            throw new BizException(400, "invalid sender");
+        }
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new BizException(400, "chat session required");
+        }
+        if (sessionId.length() > MAX_SESSION_ID_LENGTH) {
+            throw new BizException(400, "chat session id too long");
+        }
+        if (content == null || content.isBlank()) {
+            throw new BizException(400, "chat content required");
+        }
+        if (content.length() > MAX_MESSAGE_CONTENT_LENGTH) {
+            throw new BizException(400, "chat content too long");
+        }
+    }
+
+    private void ensureSenderCanSend(String sessionId, Long senderId) {
+        ChatSessionViewEntity senderView = chatSessionViewRepository.findBySessionIdAndUserId(sessionId, senderId).orElse(null);
+        if (senderView != null) {
+            return;
+        }
+        ChatSessionJoinDTO joinDTO = new ChatSessionJoinDTO();
+        joinDTO.setSessionId(sessionId);
+        joinDTO.setUserId(senderId);
+        joinSession(joinDTO);
     }
 }

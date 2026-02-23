@@ -29,7 +29,7 @@ public class CaptchaAppService {
 
     public void sendEmailCaptcha(String email, CaptchaScene scene) {
         if (emailCaptchaInfraService.isSendLimited(email)) {
-            throw new BizException(429, "captcha send too frequent");
+            throw new BizException(429, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_SEND_TOO_FREQUENT);
         }
         String code = String.valueOf(CAPTCHA_BASE + secureRandom.nextInt(CAPTCHA_BOUND));
         CaptchaScene currentScene = scene == null ? CaptchaScene.GENERAL : scene;
@@ -47,3 +47,4 @@ public class CaptchaAppService {
         return true;
     }
 }
+

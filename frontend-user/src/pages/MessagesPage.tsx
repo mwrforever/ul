@@ -1,98 +1,597 @@
-﻿import { useState } from 'react';
+﻿import { type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Card, Empty, List, Space, Tag, Typography, message } from 'antd';
-import MessageComposer, { type IMessageComposerValues } from '../components/ui/MessageComposer';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Card,
+  Col,
+  Empty,
+  Input,
+  List,
+  Row,
+  Segmented,
+  Space,
+  Statistic,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  ExclamationCircleFilled,
+  LoadingOutlined,
+  MessageOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
+import MessageComposer, { type IMessageAttachment } from '../components/ui/MessageComposer';
 import PageSkeleton from '../components/ui/PageSkeleton';
 import { apiGet, apiPost, parseApiError } from '../services/http';
-import type { IChatMessage } from '../types';
+import type { IChatFileUploadResult, IChatMessage, IChatSession, ITask } from '../types';
 
-interface IMessageMutationContext {
-  previousMessages?: IChatMessage[];
+type ChatClientState = 'pending' | 'failed';
+
+interface IChatRenderMessage extends IChatMessage {
+  clientState?: ChatClientState;
+  clientLocalId?: string;
+  errorMessage?: string;
 }
 
-const defaultSessionId = 'task_2001';
+interface IMessageMutationContext {
+  localId: string;
+}
+
+interface IMarkReadContext {
+  previousSessions?: IChatSession[];
+}
+
+interface IResolvedSession extends IChatSession {
+  resolvedTitle: string;
+  lastMessageLower: string;
+}
+
+const INITIAL_PAGE_SIZE = 30;
+const PAGE_SIZE_STEP = 20;
+const CHAT_FILE_MAX_SIZE = 100 * 1024 * 1024;
+
+const taskSessionMatcher = /^(?:task_(\d+)_u_\d+_\d+|t(\d+)_\d+_\d+)$/i;
+const messageLinkMatcher = /(https?:\/\/[^\s]+|\/api\/files\/chat\/public\/[^\s]+)/g;
+const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
+
+const resolveSessionTitle = (sessionId: string, taskTitleMap: Map<number, string>): string => {
+  const taskMatch = sessionId.match(taskSessionMatcher);
+  if (taskMatch) {
+    const taskId = Number(taskMatch[1] ?? taskMatch[2]);
+    const taskTitle = taskTitleMap.get(taskId);
+    return taskTitle || `任务 #${taskId}`;
+  }
+  if (sessionId.startsWith('order_')) {
+    return `订单会话 ${sessionId.replace('order_', '#')}`;
+  }
+  return `会话 ${sessionId}`;
+};
+
+const parseMessageTime = (value?: string): number | null => {
+  if (!value) {
+    return null;
+  }
+  const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+  const ms = Date.parse(normalized);
+  return Number.isNaN(ms) ? null : ms;
+};
+
+const formatDividerTime = (value?: string): string => {
+  const ms = parseMessageTime(value);
+  if (ms == null) {
+    return value || '';
+  }
+  return new Date(ms).toLocaleString('zh-CN', { hour12: false });
+};
+
+const renderTextWithBreak = (text: string, keyPrefix: string): ReactNode[] => {
+  return text.split('\n').map((line, index, arr) => (
+    <span key={`${keyPrefix}-${index}`}>
+      {line}
+      {index < arr.length - 1 ? <br /> : null}
+    </span>
+  ));
+};
+
+const renderMessageContent = (content: string): ReactNode[] => {
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  let linkIndex = 0;
+
+  for (const match of content.matchAll(messageLinkMatcher)) {
+    const matched = match[0];
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      nodes.push(...renderTextWithBreak(content.slice(cursor, start), `txt-${linkIndex}`));
+    }
+    nodes.push(
+      <a
+        key={`lnk-${linkIndex}`}
+        href={matched}
+        target="_blank"
+        rel="noreferrer"
+        className="message-content-link"
+      >
+        {matched}
+      </a>,
+    );
+    cursor = start + matched.length;
+    linkIndex += 1;
+  }
+
+  if (cursor < content.length) {
+    nodes.push(...renderTextWithBreak(content.slice(cursor), `txt-tail-${linkIndex}`));
+  }
+
+  return nodes.length > 0 ? nodes : renderTextWithBreak(content, 'txt-full');
+};
 
 const MessagesPage = () => {
-  const [activeSessionId, setActiveSessionId] = useState(defaultSessionId);
+  const [searchParams] = useSearchParams();
+  const preferredSessionId = searchParams.get('sessionId') ?? '';
+  const [activeSessionId, setActiveSessionId] = useState(preferredSessionId);
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [sessionFilter, setSessionFilter] = useState<'all' | 'unread'>('all');
+  const [messagePageSize, setMessagePageSize] = useState(INITIAL_PAGE_SIZE);
+  const [composerContent, setComposerContent] = useState('');
+  const [attachments, setAttachments] = useState<IMessageAttachment[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const userId = Number(localStorage.getItem('userId') ?? 0);
+  const pendingReadSessionSet = useRef(new Set<string>());
+
+  const sessionQuery = useQuery({
+    queryKey: ['app-chat-sessions'],
+    queryFn: async () => apiGet<IChatSession[]>('/api/app/chat/sessions'),
+    staleTime: 15_000,
+  });
+
+  const taskQuery = useQuery({
+    queryKey: ['app-tasks'],
+    queryFn: async () => apiGet<ITask[]>('/api/app/tasks'),
+    staleTime: 30_000,
+  });
+
+  const taskTitleMap = useMemo(() => {
+    const map = new Map<number, string>();
+    (taskQuery.data ?? []).forEach((task) => {
+      map.set(task.id, task.title);
+    });
+    return map;
+  }, [taskQuery.data]);
+
+  const sessions = sessionQuery.data ?? [];
+
+  const resolvedSessions = useMemo<IResolvedSession[]>(() => {
+    return sessions.map((item) => ({
+      ...item,
+      resolvedTitle: resolveSessionTitle(item.sessionId, taskTitleMap),
+      lastMessageLower: (item.lastMessage ?? '').toLowerCase(),
+    }));
+  }, [sessions, taskTitleMap]);
+
+  const unreadCount = useMemo(
+    () => resolvedSessions.reduce((acc, item) => acc + Math.max(0, item.unreadCount || 0), 0),
+    [resolvedSessions],
+  );
+
+  const visibleSessions = useMemo(() => {
+    const keyword = searchKeyword.trim().toLowerCase();
+    return resolvedSessions.filter((item) => {
+      if (sessionFilter === 'unread' && item.unreadCount <= 0) {
+        return false;
+      }
+      if (!keyword) {
+        return true;
+      }
+      return item.resolvedTitle.toLowerCase().includes(keyword) || item.lastMessageLower.includes(keyword);
+    });
+  }, [resolvedSessions, searchKeyword, sessionFilter]);
+
+  useEffect(() => {
+    if (!preferredSessionId) {
+      return;
+    }
+    if (resolvedSessions.some((item) => item.sessionId === preferredSessionId)) {
+      setActiveSessionId(preferredSessionId);
+    }
+  }, [preferredSessionId, resolvedSessions]);
+
+  useEffect(() => {
+    if (visibleSessions.length === 0) {
+      setActiveSessionId('');
+      return;
+    }
+    const hasActive = visibleSessions.some((item) => item.sessionId === activeSessionId);
+    if (!hasActive) {
+      setActiveSessionId(visibleSessions[0].sessionId);
+    }
+  }, [visibleSessions, activeSessionId]);
+
+  useEffect(() => {
+    setMessagePageSize(INITIAL_PAGE_SIZE);
+    setComposerContent('');
+    setAttachments([]);
+  }, [activeSessionId]);
+
+  const activeSession = useMemo(
+    () => resolvedSessions.find((item) => item.sessionId === activeSessionId),
+    [resolvedSessions, activeSessionId],
+  );
 
   const messageQuery = useQuery({
-    queryKey: ['app-chat-history', activeSessionId],
+    queryKey: ['app-chat-history', activeSessionId, messagePageSize],
     enabled: activeSessionId.trim().length > 0,
-    queryFn: async () => apiGet<IChatMessage[]>('/api/app/chat/history', { params: { sessionId: activeSessionId, pageNo: 1, pageSize: 30 } }),
+    queryFn: async () => apiGet<IChatRenderMessage[]>('/api/app/chat/history', {
+      params: { sessionId: activeSessionId, pageNo: 1, pageSize: messagePageSize },
+    }),
   });
 
-  const sendMutation = useMutation<unknown, unknown, IMessageComposerValues, IMessageMutationContext>({
-    mutationFn: async (values) => apiPost('/api/app/chat/send', values),
-    onMutate: async (values) => {
-      const queryKey = ['app-chat-history', values.sessionId] as const;
+  const sendMutation = useMutation<IChatMessage, unknown, { content: string; localId: string }, IMessageMutationContext>({
+    mutationFn: async (payload) => apiPost('/api/app/chat/send', { sessionId: activeSessionId, content: payload.content }),
+    onMutate: async ({ content, localId }) => {
+      const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
       await queryClient.cancelQueries({ queryKey });
-      const previousMessages = queryClient.getQueryData<IChatMessage[]>(queryKey);
-
-      const optimisticMessage: IChatMessage = {
+      const optimisticMessage: IChatRenderMessage = {
         id: -Date.now(),
-        sessionId: values.sessionId,
+        sessionId: activeSessionId,
         senderId: userId || 0,
-        content: values.content,
+        content,
         createTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        clientState: 'pending',
+        clientLocalId: localId,
       };
-
-      queryClient.setQueryData<IChatMessage[]>(queryKey, (old = []) => [...old, optimisticMessage]);
-      return { previousMessages };
+      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => [...old, optimisticMessage]);
+      return { localId };
     },
-    onSuccess: async (_, values) => {
-      messageApi.success('消息已发送');
-      await queryClient.invalidateQueries({ queryKey: ['app-chat-history', values.sessionId] });
-      setActiveSessionId(values.sessionId);
+    onSuccess: async (savedMessage, _, context) => {
+      setComposerContent('');
+      setAttachments([]);
+      const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
+      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+        item.clientLocalId === context?.localId ? { ...savedMessage } : item
+      )));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['app-chat-history', activeSessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] }),
+      ]);
     },
-    onError: (error, values, context) => {
-      queryClient.setQueryData(['app-chat-history', values.sessionId], context?.previousMessages ?? []);
-      messageApi.error(parseApiError(error, '发送失败，请稍后重试'));
+    onError: (error, _, context) => {
+      const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
+      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+        item.clientLocalId === context?.localId
+          ? { ...item, clientState: 'failed', errorMessage: parseApiError(error, '消息发送失败，请稍后重试。') }
+          : item
+      )));
+      messageApi.error(parseApiError(error, '消息发送失败，请稍后重试。'));
     },
   });
+
+  const markReadMutation = useMutation<string, unknown, { sessionId: string }, IMarkReadContext>({
+    mutationFn: async ({ sessionId }) => apiPost(`/api/app/chat/sessions/${encodeURIComponent(sessionId)}/read`, {}),
+    onMutate: async ({ sessionId }) => {
+      await queryClient.cancelQueries({ queryKey: ['app-chat-sessions'] });
+      const previousSessions = queryClient.getQueryData<IChatSession[]>(['app-chat-sessions']);
+      queryClient.setQueryData<IChatSession[]>(['app-chat-sessions'], (old = []) => old.map((item) => (
+        item.sessionId === sessionId ? { ...item, unreadCount: 0 } : item
+      )));
+      return { previousSessions };
+    },
+    onError: (error, { sessionId }, context) => {
+      if (context?.previousSessions) {
+        queryClient.setQueryData(['app-chat-sessions'], context.previousSessions);
+      }
+      messageApi.error(parseApiError(error, '标记已读失败，请稍后重试。'));
+      pendingReadSessionSet.current.delete(sessionId);
+    },
+    onSuccess: (_, { sessionId }) => {
+      pendingReadSessionSet.current.delete(sessionId);
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] });
+    },
+  });
+
+  const markSessionReadIfNeeded = useCallback((session?: IResolvedSession) => {
+    if (!session || session.unreadCount <= 0) {
+      return;
+    }
+    if (pendingReadSessionSet.current.has(session.sessionId)) {
+      return;
+    }
+    pendingReadSessionSet.current.add(session.sessionId);
+    markReadMutation.mutate({ sessionId: session.sessionId });
+  }, [markReadMutation]);
+
+  useEffect(() => {
+    markSessionReadIfNeeded(activeSession);
+  }, [activeSession, markSessionReadIfNeeded]);
+
+  const uploadChatFile = async (file: File): Promise<IMessageAttachment | null> => {
+    if (file.size > CHAT_FILE_MAX_SIZE) {
+      messageApi.error(`文件 ${file.name} 超过 100MB，无法上传。`);
+      return null;
+    }
+    const formData = new window.FormData();
+    formData.append('file', file);
+    try {
+      const result = await apiPost<IChatFileUploadResult>('/api/files/chat/upload', formData);
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        fileName: result.originalFileName || file.name,
+        fileSize: result.fileSize || file.size,
+        fileUrl: result.fileUrl,
+      };
+    } catch (error) {
+      messageApi.error(parseApiError(error, `文件 ${file.name} 上传失败。`));
+      return null;
+    }
+  };
+
+  const handlePickFiles = async (files: File[]) => {
+    if (!files.length || !activeSessionId) {
+      return;
+    }
+    setUploadingAttachment(true);
+    const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
+    const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
+    if (valid.length > 0) {
+      setAttachments((prev) => [...prev, ...valid]);
+      messageApi.success(`已上传 ${valid.length} 个附件`);
+    }
+    setUploadingAttachment(false);
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
 
   const messages = messageQuery.data ?? [];
+  const historyErrorMessage = messageQuery.isError ? parseApiError(messageQuery.error, '消息记录加载失败，请稍后重试。') : '';
+
+  const submitMessage = () => {
+    const text = composerContent.trim();
+    if (!text && attachments.length === 0) {
+      return;
+    }
+    if (!activeSessionId) {
+      return;
+    }
+
+    const attachmentLines = attachments.map((item) => `[附件] ${item.fileName}\n${item.fileUrl}`);
+    const payload = [text, ...attachmentLines].filter(Boolean).join('\n\n');
+    setComposerContent('');
+    setAttachments([]);
+    const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    sendMutation.mutate({ content: payload, localId });
+  };
+
+  const retryFailedMessage = async (target: IChatRenderMessage) => {
+    if (!target.clientLocalId || target.clientState !== 'failed') {
+      return;
+    }
+    const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
+    queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+      item.clientLocalId === target.clientLocalId
+        ? { ...item, clientState: 'pending', errorMessage: undefined }
+        : item
+    )));
+    try {
+      const savedMessage = await apiPost<IChatMessage>('/api/app/chat/send', {
+        sessionId: activeSessionId,
+        content: target.content,
+      });
+      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+        item.clientLocalId === target.clientLocalId ? { ...savedMessage } : item
+      )));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['app-chat-history', activeSessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] }),
+      ]);
+    } catch (error) {
+      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+        item.clientLocalId === target.clientLocalId
+          ? { ...item, clientState: 'failed', errorMessage: parseApiError(error, '消息发送失败') }
+          : item
+      )));
+      messageApi.error(parseApiError(error, '消息发送失败，请稍后重试。'));
+    }
+  };
+
+  const handleChatScroll = (event: UIEvent<HTMLElement>) => {
+    const target = event.currentTarget;
+    const remain = target.scrollHeight - target.scrollTop - target.clientHeight;
+    if (remain > 24 || messageQuery.isFetching || messages.length < messagePageSize) {
+      return;
+    }
+    setMessagePageSize((prev) => prev + PAGE_SIZE_STEP);
+  };
 
   return (
     <>
       {contextHolder}
-      <Space direction="vertical" size={16} style={{ display: 'flex' }}>
-        <Card title="消息中心" className="market-header-card card-appear">
-          <MessageComposer
-            defaultSessionId={defaultSessionId}
-            loading={sendMutation.isPending}
-            onSessionIdChange={setActiveSessionId}
-            onSubmit={(values) => sendMutation.mutate(values)}
-          />
-        </Card>
+      <Row gutter={[16, 16]} className="message-layout">
+        <Col xs={24} lg={9} xl={8}>
+          <Card title="消息会话" className="message-panel card-appear message-panel-fixed message-module-card">
+            <div className="message-overview-grid">
+              <Statistic title="会话总数" value={resolvedSessions.length} />
+              <Statistic title="未读总数" value={unreadCount} />
+            </div>
 
-        <Card title="消息记录" className="card-appear delay-2">
-          {messageQuery.isLoading ? <PageSkeleton rows={4} /> : null}
-          {messageQuery.isError ? <Alert showIcon type="error" message="消息记录加载失败" /> : null}
-          {!messageQuery.isLoading && !messageQuery.isError && messages.length === 0 ? <Empty description="暂无消息记录" /> : null}
-          {!messageQuery.isLoading && !messageQuery.isError && messages.length > 0 ? (
-            <List
-              className="market-task-list"
-              dataSource={messages}
-              renderItem={(item) => (
-                <List.Item className="market-task-item">
-                  <Space direction="vertical" size={4} style={{ width: '100%' }}>
+            <div className="message-panel-tools">
+              <Input
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="搜索会话或最近消息"
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+              />
+              <Segmented
+                block
+                value={sessionFilter}
+                options={[
+                  { label: '全部会话', value: 'all' },
+                  { label: '仅未读', value: 'unread' },
+                ]}
+                onChange={(value) => setSessionFilter(value as 'all' | 'unread')}
+              />
+            </div>
+
+            <div className="message-session-list message-session-list-fixed">
+              {sessionQuery.isLoading ? <PageSkeleton rows={5} /> : null}
+              {sessionQuery.isError ? <Alert showIcon type="error" message="会话列表加载失败" /> : null}
+              {!sessionQuery.isLoading && !sessionQuery.isError && visibleSessions.length === 0 ? (
+                <Empty description="暂无匹配会话" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              ) : null}
+              {!sessionQuery.isLoading && !sessionQuery.isError && visibleSessions.length > 0 ? (
+                <List
+                  dataSource={visibleSessions}
+                  renderItem={(item) => (
+                    <List.Item
+                      className={`message-session-item ${item.sessionId === activeSessionId ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveSessionId(item.sessionId);
+                        markSessionReadIfNeeded(item);
+                      }}
+                    >
+                      <Space style={{ width: '100%' }} align="start">
+                        <Avatar className="message-session-avatar" size={38} icon={<MessageOutlined />} />
+                        <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                            <Typography.Text strong>{item.resolvedTitle}</Typography.Text>
+                            {item.unreadCount > 0 ? <Badge count={item.unreadCount} /> : null}
+                          </Space>
+                          <Typography.Text className="message-session-sub" ellipsis>
+                            {item.lastMessage || '暂无消息'}
+                          </Typography.Text>
+                          <Space size={6}>
+                            {item.topFlag === 1 ? <Tag color="gold">置顶</Tag> : null}
+                            {item.muteFlag === 1 ? <Tag>免打扰</Tag> : null}
+                            <Typography.Text type="secondary">{item.lastMessageTime || '-'}</Typography.Text>
+                          </Space>
+                        </Space>
+                      </Space>
+                    </List.Item>
+                  )}
+                />
+              ) : null}
+            </div>
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={15} xl={16}>
+          <Card className="message-chat-panel card-appear delay-1 message-chat-panel-fixed message-module-card">
+            {!activeSession ? <Empty description="请选择会话后开始聊天" /> : null}
+            {activeSession ? (
+              <div className="message-chat-layout message-chat-layout-fixed">
+                <div className="message-chat-head">
+                  <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
                     <Space>
-                      <Tag color="blue">发送方 {item.senderId}</Tag>
-                      <Typography.Text type="secondary">{item.createTime}</Typography.Text>
+                      <Avatar className="message-session-avatar" icon={<MessageOutlined />} />
+                      <div>
+                        <Typography.Title level={5} style={{ margin: 0 }}>
+                          {activeSession.resolvedTitle}
+                        </Typography.Title>
+                        <Typography.Text type="secondary">会话内容持续保留，便于任务沟通和留痕。</Typography.Text>
+                      </div>
                     </Space>
-                    <Typography.Text type={item.id < 0 ? 'secondary' : undefined}>{item.content}</Typography.Text>
+                    <Space>
+                      {activeSession.unreadCount > 0 ? <Tag color="orange">未读 {activeSession.unreadCount}</Tag> : <Tag color="green">已读</Tag>}
+                      {activeSession.muteFlag === 1 ? <Tag>免打扰</Tag> : null}
+                    </Space>
                   </Space>
-                </List.Item>
-              )}
-            />
-          ) : null}
-        </Card>
-      </Space>
+                </div>
+
+                <div className="message-chat-body message-chat-body-fixed" onScroll={handleChatScroll}>
+                  {messageQuery.isLoading ? <PageSkeleton rows={6} /> : null}
+                  {messageQuery.isError ? (
+                    <Alert
+                      showIcon
+                      type="error"
+                      message="消息记录加载失败"
+                      description={historyErrorMessage}
+                      action={(
+                        <Typography.Link onClick={() => void messageQuery.refetch()}>
+                          重试
+                        </Typography.Link>
+                      )}
+                    />
+                  ) : null}
+                  {!messageQuery.isLoading && !messageQuery.isError && messages.length === 0 ? (
+                    <Empty description="当前会话暂无消息" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                  ) : null}
+                  {!messageQuery.isLoading && !messageQuery.isError && messages.length > 0 ? (
+                    <List
+                      className="message-chat-list"
+                      dataSource={messages}
+                      renderItem={(item, index) => {
+                        const mine = item.senderId === userId;
+                        const previous = index > 0 ? messages[index - 1] : undefined;
+                        const currentTime = parseMessageTime(item.createTime);
+                        const previousTime = parseMessageTime(previous?.createTime);
+                        const showDivider = index === 0
+                          || currentTime == null
+                          || previousTime == null
+                          || currentTime - previousTime >= TIMESTAMP_BREAK_MS;
+                        return (
+                          <>
+                            {showDivider ? (
+                              <div className="message-time-divider">{formatDividerTime(item.createTime)}</div>
+                            ) : null}
+                            <List.Item className={`message-chat-item ${mine ? 'mine' : ''}`}>
+                              <div className={`message-bubble ${mine ? 'mine' : ''}`}>
+                                <div className="message-content">
+                                  {mine && item.clientState === 'pending' ? (
+                                    <LoadingOutlined className="message-inline-status pending" />
+                                  ) : null}
+                                  {mine && item.clientState === 'failed' ? (
+                                    <ExclamationCircleFilled
+                                      className="message-inline-status failed clickable"
+                                      title={item.errorMessage || '发送失败，点击重试'}
+                                      onClick={() => void retryFailedMessage(item)}
+                                    />
+                                  ) : null}
+                                  {renderMessageContent(item.content)}
+                                </div>
+                              </div>
+                            </List.Item>
+                          </>
+                        );
+                      }}
+                    />
+                  ) : null}
+                  {messageQuery.isFetching && !messageQuery.isLoading ? (
+                    <Typography.Text type="secondary">加载更多消息中...</Typography.Text>
+                  ) : null}
+                </div>
+
+                <div className="message-chat-input">
+                  <MessageComposer
+                    value={composerContent}
+                    onChange={setComposerContent}
+                    onSubmit={submitMessage}
+                    onPickFiles={handlePickFiles}
+                    attachments={attachments}
+                    onRemoveAttachment={removeAttachment}
+                    uploading={uploadingAttachment}
+                    loading={sendMutation.isPending}
+                    disabled={!activeSessionId}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </Card>
+        </Col>
+      </Row>
     </>
   );
 };
 
 export default MessagesPage;
+
+

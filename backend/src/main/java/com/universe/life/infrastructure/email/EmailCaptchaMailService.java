@@ -24,7 +24,7 @@ public class EmailCaptchaMailService {
 
     public EmailCaptchaMailService(
             JavaMailSender javaMailSender,
-            @Value("${spring.mail.username:}") String senderAddress) {
+            @Value("${universe.mail.from:${spring.mail.username:}}") String senderAddress) {
         this.javaMailSender = javaMailSender;
         this.senderAddress = senderAddress;
     }
@@ -42,8 +42,13 @@ public class EmailCaptchaMailService {
             helper.setText(buildPlainText(captchaCode, theme), buildHtmlContent(captchaCode, targetEmail, theme));
             javaMailSender.send(mimeMessage);
         } catch (MessagingException | MailException exception) {
-            LOGGER.error("failed to send captcha email, targetEmail={}, scene={}", targetEmail, scene, exception);
-            throw new BizException(500, "captcha email send failed");
+            LOGGER.error(
+                    "failed to send captcha email, targetEmail={}, scene={}, senderAddress={}",
+                    targetEmail,
+                    scene,
+                    senderAddress,
+                    exception);
+            throw new BizException(500, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_EMAIL_SEND_FAILED);
         }
     }
 
@@ -142,3 +147,4 @@ public class EmailCaptchaMailService {
             String gradientEnd) {
     }
 }
+

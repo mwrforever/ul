@@ -1,23 +1,20 @@
-﻿import { useCallback, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Card, Empty, Input, List, Segmented, Space, Typography, message } from 'antd';
+import { Alert, Card, Empty, Input, List, Space, Typography, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import PageSkeleton from '../components/ui/PageSkeleton';
+import PublishRequirementPanel from '../components/ui/PublishRequirementPanel';
 import TaskCardV2 from '../components/ui/TaskCardV2';
 import { apiGet, apiPost, parseApiError } from '../services/http';
 import type { ITask } from '../types';
 
-const statusOptions = [
-  { label: '全部', value: 'all' },
-  { label: '可接单', value: 'PUBLISHED' },
-  { label: '进行中', value: 'IN_PROGRESS' },
-  { label: '已结束', value: 'FINISHED' },
-];
+const PAGE_SIZE = 10;
 
 const TasksPage = () => {
   const [messageApi, contextHolder] = message.useMessage();
   const [keyword, setKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [pageNo, setPageNo] = useState(1);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -46,20 +43,50 @@ const TasksPage = () => {
     });
   }, [queryClient]);
 
-  const visibleTasks = useMemo(() => {
+  const recruitingTasks = useMemo(() => {
     const source = taskQuery.data ?? [];
     const normalizedKeyword = keyword.trim().toLowerCase();
 
     return source.filter((item) => {
-      const statusMatched = statusFilter === 'all' || item.status === statusFilter;
-      const keywordMatched =
-        normalizedKeyword.length === 0
-        || item.title.toLowerCase().includes(normalizedKeyword)
+      if (item.status !== 'RECRUITING') {
+        return false;
+      }
+      if (normalizedKeyword.length === 0) {
+        return true;
+      }
+      return item.title.toLowerCase().includes(normalizedKeyword)
         || item.description.toLowerCase().includes(normalizedKeyword)
         || item.category.toLowerCase().includes(normalizedKeyword);
-      return statusMatched && keywordMatched;
     });
-  }, [keyword, statusFilter, taskQuery.data]);
+  }, [keyword, taskQuery.data]);
+
+  useEffect(() => {
+    setPageNo(1);
+  }, [keyword, recruitingTasks.length]);
+
+  const pageTasks = useMemo(() => recruitingTasks.slice(0, pageNo * PAGE_SIZE), [recruitingTasks, pageNo]);
+  const hasMore = pageTasks.length < recruitingTasks.length;
+
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || !hasMore) {
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (entry?.isIntersecting) {
+        setPageNo((prev) => prev + 1);
+      }
+    }, {
+      root: null,
+      rootMargin: '160px 0px',
+      threshold: 0,
+    });
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore]);
 
   return (
     <>
@@ -68,7 +95,7 @@ const TasksPage = () => {
         <Card className="market-header-card card-appear">
           <Space direction="vertical" size={8} style={{ width: '100%' }}>
             <Typography.Title level={3} style={{ margin: 0 }}>任务市场</Typography.Title>
-            <Typography.Text type="secondary">按关键词或状态筛选任务，支持详情预览与快速接单。</Typography.Text>
+            <Typography.Text type="secondary">仅展示招募中的需求，向下滚动可自动加载更多。</Typography.Text>
             <Space wrap>
               <Input.Search
                 allowClear
@@ -76,11 +103,7 @@ const TasksPage = () => {
                 style={{ width: 320, maxWidth: '100%' }}
                 onChange={(event) => setKeyword(event.target.value)}
               />
-              <Segmented
-                value={statusFilter}
-                options={statusOptions}
-                onChange={(value) => setStatusFilter(String(value))}
-              />
+              <PublishRequirementPanel />
             </Space>
           </Space>
         </Card>
@@ -92,29 +115,36 @@ const TasksPage = () => {
             <Alert showIcon type="error" message="任务列表加载失败，请刷新后重试。" />
           ) : null}
 
-          {!taskQuery.isLoading && !taskQuery.isError && visibleTasks.length === 0 ? (
-            <Empty description="没有匹配条件的任务" />
+          {!taskQuery.isLoading && !taskQuery.isError && recruitingTasks.length === 0 ? (
+            <Empty description="当前没有招募中的任务" />
           ) : null}
 
-          {!taskQuery.isLoading && !taskQuery.isError && visibleTasks.length > 0 ? (
-            <List
-              className="market-task-list"
-              dataSource={visibleTasks}
-              renderItem={(item) => (
-                <List.Item
-                  className="market-task-item"
-                  onMouseEnter={() => handlePrefetchDetail(item.id)}
-                  onFocus={() => handlePrefetchDetail(item.id)}
-                >
-                  <TaskCardV2
-                    task={item}
-                    onViewDetail={(taskId) => navigate(`/tasks/${taskId}`)}
-                    onApply={(taskId) => applyMutation.mutate(taskId)}
-                    applyLoading={applyMutation.isPending}
-                  />
-                </List.Item>
-              )}
-            />
+          {!taskQuery.isLoading && !taskQuery.isError && recruitingTasks.length > 0 ? (
+            <>
+              <List
+                className="market-task-list"
+                dataSource={pageTasks}
+                renderItem={(item) => (
+                  <List.Item
+                    className="market-task-item"
+                    onMouseEnter={() => handlePrefetchDetail(item.id)}
+                    onFocus={() => handlePrefetchDetail(item.id)}
+                  >
+                    <TaskCardV2
+                      task={item}
+                      onViewDetail={(taskId) => navigate(`/tasks/${taskId}`)}
+                      onApply={(taskId) => applyMutation.mutate(taskId)}
+                      applyLoading={applyMutation.isPending}
+                    />
+                  </List.Item>
+                )}
+              />
+
+              <div ref={loadMoreRef} style={{ height: 1 }} />
+              <Typography.Text type="secondary">
+                已显示 {pageTasks.length} / {recruitingTasks.length}
+              </Typography.Text>
+            </>
           ) : null}
         </Card>
       </Space>

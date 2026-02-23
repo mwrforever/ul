@@ -1,65 +1,80 @@
 ﻿import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, Col, Empty, List, Row, Space, Typography } from 'antd';
-import MetricCard from '../components/ui/MetricCard';
-import PageSkeleton from '../components/ui/PageSkeleton';
-import StatusTimeline from '../components/ui/StatusTimeline';
+import { Card, Segmented, Space, Statistic, Typography } from 'antd';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { apiGet } from '../services/http';
-import type { IOrder } from '../types';
+import type { IOrder, ITask } from '../types';
+
+type OrderTab = 'demands' | 'taking';
 
 const OrdersPage = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentUserId = Number(localStorage.getItem('userId') || '0');
+
+  const activeTab: OrderTab = location.pathname.startsWith('/orders/taking') ? 'taking' : 'demands';
+
+  const taskQuery = useQuery({
+    queryKey: ['app-tasks'],
+    queryFn: async () => apiGet<ITask[]>('/api/app/tasks'),
+    staleTime: 30_000,
+  });
+
   const orderQuery = useQuery({
     queryKey: ['app-orders'],
     queryFn: async () => apiGet<IOrder[]>('/api/app/orders'),
     staleTime: 30_000,
   });
 
-  const orders = orderQuery.data ?? [];
-
   const summary = useMemo(() => {
-    const processing = orders.filter((item) => item.status.includes('PROCESS') || item.status.includes('PENDING')).length;
-    const completed = orders.filter((item) => item.status.includes('SUCCESS') || item.status.includes('DONE') || item.status.includes('FINISH') || item.status.includes('COMPLETED')).length;
+    const tasks = taskQuery.data ?? [];
+    const orders = orderQuery.data ?? [];
+    const myDemandCount = tasks.filter((item) => item.publisherUserId === currentUserId).length;
+    const myTakingCount = orders.filter((item) => item.workerUserId === currentUserId).length;
+    const waitingCount = orders.filter((item) => {
+      const status = item.status.toUpperCase();
+      return status === 'WAIT_APPROVAL' || status === 'WAIT_CONFIRM' || status === 'WAIT_RECEIVE';
+    }).length;
     return {
-      total: orders.length,
-      processing,
-      completed,
+      myDemandCount,
+      myTakingCount,
+      waitingCount,
     };
-  }, [orders]);
+  }, [currentUserId, orderQuery.data, taskQuery.data]);
 
   return (
-    <Space direction="vertical" size={16} style={{ display: 'flex' }}>
-      <Row gutter={[16, 16]}>
-        <Col xs={24} md={8}><MetricCard title="订单总数" value={summary.total} /></Col>
-        <Col xs={24} md={8}><MetricCard title="处理中" value={summary.processing} delayClassName="delay-1" /></Col>
-        <Col xs={24} md={8}><MetricCard title="已完成" value={summary.completed} delayClassName="delay-2" /></Col>
-      </Row>
+    <>
+      <Card className="card-appear order-shell-card" style={{ marginBottom: 16 }}>
+        <div className="order-shell-head">
+          <div>
+            <Typography.Text className="order-shell-eyebrow">交易工作台</Typography.Text>
+            <Typography.Title level={4} style={{ margin: '6px 0 4px' }}>
+              订单与需求管理中心
+            </Typography.Title>
+            <Typography.Text type="secondary">
+              用子路由拆分发布方与接单方视角，审批、支付、执行流转一站完成。
+            </Typography.Text>
+          </div>
+          <Space size={20} wrap>
+            <Statistic title="我的需求" value={summary.myDemandCount} />
+            <Statistic title="我的接单" value={summary.myTakingCount} />
+            <Statistic title="待处理节点" value={summary.waitingCount} />
+          </Space>
+        </div>
 
-      <Card title="我的订单" className="card-appear delay-2">
-        {orderQuery.isLoading ? <PageSkeleton rows={4} /> : null}
-        {orderQuery.isError ? <Alert showIcon type="error" message="订单加载失败，请稍后重试。" /> : null}
-
-        {!orderQuery.isLoading && !orderQuery.isError && orders.length === 0 ? <Empty description="暂无订单" /> : null}
-
-        {!orderQuery.isLoading && !orderQuery.isError && orders.length > 0 ? (
-          <List
-            className="market-task-list"
-            dataSource={orders}
-            renderItem={(item) => (
-              <List.Item className="market-task-item order-item-v2">
-                <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  <Space wrap>
-                    <Typography.Text strong>订单 #{item.id}</Typography.Text>
-                    <Typography.Text type="secondary">关联任务 #{item.taskId}</Typography.Text>
-                    <Typography.Text>金额 ￥{item.amount}</Typography.Text>
-                  </Space>
-                  <StatusTimeline status={item.status} />
-                </Space>
-              </List.Item>
-            )}
-          />
-        ) : null}
+        <Segmented
+          block
+          className="order-shell-tabs"
+          value={activeTab}
+          onChange={(value) => navigate(value === 'taking' ? '/orders/taking' : '/orders/demands')}
+          options={[
+            { value: 'demands', label: '我的需求（发布方）' },
+            { value: 'taking', label: '我的接单（接单方）' },
+          ]}
+        />
       </Card>
-    </Space>
+      <Outlet />
+    </>
   );
 };
 

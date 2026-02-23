@@ -1,32 +1,25 @@
 import { Steps, Tag } from 'antd';
+import { getOrderStatusMeta, getOrderTimelineStep } from '../../utils/orderStatus';
 
 interface IStatusTimelineProps {
   status: string;
 }
 
-const statusSteps = ['WAIT_APPROVAL', 'IN_PROGRESS', 'WAIT_CONFIRM', 'WAIT_RECEIVE', 'COMPLETED'];
-
-const resolveCurrent = (status: string): number => {
-  const normalized = status.toUpperCase();
-  if (normalized.includes('CANCEL') || normalized.includes('REJECT') || normalized.includes('ABANDON')) {
-    return 0;
-  }
-  const index = statusSteps.findIndex((item) => item === normalized);
-  return index >= 0 ? index : 0;
-};
+const statusSteps = ['待审批', '进行中', '待确认', '待结算', '已完成'];
 
 const StatusTimeline = ({ status }: IStatusTimelineProps) => {
-  const current = resolveCurrent(status);
-  const isException = ['CANCELED', 'REJECTED', 'ABANDONED', 'DISPUTING'].includes(status.toUpperCase());
+  const meta = getOrderStatusMeta(status);
+  const current = getOrderTimelineStep(status);
+  const isException = meta.stage === 'closed';
 
   return (
     <div className="status-timeline">
       <Steps
         size="small"
         current={current}
-        items={statusSteps.map((item) => ({ title: item.replace('_', ' ') }))}
+        items={statusSteps.map((item) => ({ title: item }))}
       />
-      <Tag color={isException ? 'red' : 'blue'}>{status}</Tag>
+      <Tag color={isException ? 'red' : 'blue'}>{meta.label}</Tag>
     </div>
   );
 };

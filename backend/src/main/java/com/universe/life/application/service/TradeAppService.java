@@ -5,6 +5,7 @@ import com.universe.life.domain.entity.OrderEntity;
 import com.universe.life.domain.entity.OrderExecutionEntity;
 import com.universe.life.domain.entity.TaskEntity;
 import com.universe.life.domain.enums.OrderStatus;
+import com.universe.life.domain.enums.TaskStatus;
 import com.universe.life.domain.repository.OrderExecutionRepository;
 import com.universe.life.domain.repository.OrderRepository;
 import com.universe.life.domain.repository.TaskRepository;
@@ -20,18 +21,21 @@ public class TradeAppService {
     private final OrderRepository orderRepository;
     private final TaskRepository taskRepository;
     private final OrderExecutionRepository orderExecutionRepository;
+    private final WaitPayTimeoutService waitPayTimeoutService;
 
     public TradeAppService(
             OrderRepository orderRepository,
             TaskRepository taskRepository,
-            OrderExecutionRepository orderExecutionRepository) {
+            OrderExecutionRepository orderExecutionRepository,
+            WaitPayTimeoutService waitPayTimeoutService) {
         this.orderRepository = orderRepository;
         this.taskRepository = taskRepository;
         this.orderExecutionRepository = orderExecutionRepository;
+        this.waitPayTimeoutService = waitPayTimeoutService;
     }
 
     public Long createOrderAfterApply(Long taskId, Long workerUserId) {
-        TaskEntity taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, "task not found"));
+        TaskEntity taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.TASK_NOT_FOUND));
         OrderEntity orderEntity = new OrderEntity();
         orderEntity.setTaskId(taskId);
         orderEntity.setPublisherUserId(taskEntity.getPublisherUserId());
@@ -47,20 +51,33 @@ public class TradeAppService {
     }
 
     public OrderEntity approveOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_APPROVAL != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
-        orderEntity.setStatus(OrderStatus.IN_PROGRESS);
+        TaskEntity taskEntity = taskRepository.findById(orderEntity.getTaskId())
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.TASK_NOT_FOUND));
+        Integer currentApplyCount = taskEntity.getCurrentApplyCount() == null ? 0 : taskEntity.getCurrentApplyCount();
+        Integer maxApplyCount = taskEntity.getMaxApplyCount() == null ? 0 : taskEntity.getMaxApplyCount();
+        if (maxApplyCount > 0 && currentApplyCount >= maxApplyCount) {
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.TASK_FULL);
+        }
+        orderEntity.setStatus(OrderStatus.WAIT_PAY);
         orderEntity.setApproveTime(LocalDateTime.now());
         orderEntity.setUpdateTime(LocalDateTime.now());
-        return orderRepository.saveOrder(orderEntity);
+        OrderEntity savedOrder = orderRepository.saveOrder(orderEntity);
+        taskEntity.setCurrentApplyCount(currentApplyCount + 1);
+        taskEntity.setStatus(TaskStatus.WAIT_PAY);
+        taskEntity.setUpdateTime(LocalDateTime.now());
+        taskRepository.saveTask(taskEntity);
+        waitPayTimeoutService.schedule(taskEntity.getId());
+        return savedOrder;
     }
 
     public OrderEntity rejectOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_APPROVAL != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.REJECTED);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -68,9 +85,9 @@ public class TradeAppService {
     }
 
     public OrderEntity submitOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.IN_PROGRESS != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.WAIT_CONFIRM);
         orderEntity.setSubmitTime(LocalDateTime.now());
@@ -79,9 +96,9 @@ public class TradeAppService {
     }
 
     public OrderEntity confirmOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_CONFIRM != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.WAIT_RECEIVE);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -89,9 +106,9 @@ public class TradeAppService {
     }
 
     public OrderEntity backToInProgress(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_CONFIRM != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.IN_PROGRESS);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -99,9 +116,9 @@ public class TradeAppService {
     }
 
     public OrderEntity enterDisputing(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_CONFIRM != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.DISPUTING);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -109,9 +126,9 @@ public class TradeAppService {
     }
 
     public OrderEntity receiveMoney(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_RECEIVE != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.COMPLETED);
         orderEntity.setCompleteTime(LocalDateTime.now());
@@ -120,9 +137,9 @@ public class TradeAppService {
     }
 
     public OrderEntity abandonOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.IN_PROGRESS != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.ABANDONED);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -130,22 +147,39 @@ public class TradeAppService {
     }
 
     public OrderEntity cancelOrder(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.WAIT_APPROVAL != orderEntity.getStatus()
+                && OrderStatus.WAIT_PAY != orderEntity.getStatus()
                 && OrderStatus.IN_PROGRESS != orderEntity.getStatus()
                 && OrderStatus.WAIT_CONFIRM != orderEntity.getStatus()
+                && OrderStatus.WAIT_RECEIVE != orderEntity.getStatus()
                 && OrderStatus.DISPUTING != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.CANCELED);
         orderEntity.setUpdateTime(LocalDateTime.now());
-        return orderRepository.saveOrder(orderEntity);
+        OrderEntity savedOrder = orderRepository.saveOrder(orderEntity);
+        TaskEntity taskEntity = taskRepository.findById(savedOrder.getTaskId())
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.TASK_NOT_FOUND));
+        if (taskEntity.getStatus() == TaskStatus.WAIT_PAY) {
+            waitPayTimeoutService.cancel(taskEntity.getId());
+            taskEntity.setStatus(TaskStatus.RECRUITING);
+            Integer currentApplyCount = taskEntity.getCurrentApplyCount() == null ? 0 : taskEntity.getCurrentApplyCount();
+            taskEntity.setCurrentApplyCount(Math.max(0, currentApplyCount - 1));
+            taskEntity.setUpdateTime(LocalDateTime.now());
+            taskRepository.saveTask(taskEntity);
+        } else if (taskEntity.getStatus() == TaskStatus.IN_PROGRESS || taskEntity.getStatus() == TaskStatus.WAIT_CONFIRM) {
+            taskEntity.setStatus(TaskStatus.CANCELED);
+            taskEntity.setUpdateTime(LocalDateTime.now());
+            taskRepository.saveTask(taskEntity);
+        }
+        return savedOrder;
     }
 
     public OrderEntity resolveDisputeToReceive(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.DISPUTING != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.WAIT_RECEIVE);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -153,9 +187,9 @@ public class TradeAppService {
     }
 
     public OrderEntity resolveDisputeToCancel(Long orderId) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (OrderStatus.DISPUTING != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         orderEntity.setStatus(OrderStatus.CANCELED);
         orderEntity.setUpdateTime(LocalDateTime.now());
@@ -166,17 +200,26 @@ public class TradeAppService {
         return orderRepository.queryByUserId(userId);
     }
 
+    public List<OrderEntity> queryTaskOrderList(Long taskId, Long publisherUserId) {
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.TASK_NOT_FOUND));
+        if (!publisherUserId.equals(taskEntity.getPublisherUserId())) {
+            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.ORDER_PERMISSION_DENIED);
+        }
+        return orderRepository.queryByTaskId(taskId);
+    }
+
     public OrderEntity queryOrderDetail(Long orderId) {
-        return orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        return orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
     }
 
     public Long submitProgress(Long orderId, OrderProgressSubmitDTO orderProgressSubmitDTO) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (!orderProgressSubmitDTO.getWorkerUserId().equals(orderEntity.getWorkerUserId())) {
-            throw new BizException(403, "only worker can submit progress");
+            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.ONLY_WORKER_CAN_SUBMIT_PROGRESS);
         }
         if (OrderStatus.IN_PROGRESS != orderEntity.getStatus() && OrderStatus.WAIT_CONFIRM != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid for progress");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID_FOR_PROGRESS);
         }
         OrderExecutionEntity executionEntity = new OrderExecutionEntity();
         executionEntity.setOrderId(orderId);
@@ -192,12 +235,12 @@ public class TradeAppService {
     }
 
     public OrderEntity deliverOrder(Long orderId, OrderDeliverDTO orderDeliverDTO) {
-        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, "order not found"));
+        OrderEntity orderEntity = orderRepository.findById(orderId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
         if (!orderDeliverDTO.getWorkerUserId().equals(orderEntity.getWorkerUserId())) {
-            throw new BizException(403, "only worker can deliver order");
+            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.ONLY_WORKER_CAN_DELIVER_ORDER);
         }
         if (OrderStatus.IN_PROGRESS != orderEntity.getStatus()) {
-            throw new BizException(400, "order status invalid for delivery");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID_FOR_DELIVERY);
         }
         OrderExecutionEntity executionEntity = new OrderExecutionEntity();
         executionEntity.setOrderId(orderId);
@@ -248,3 +291,4 @@ public class TradeAppService {
         return changed;
     }
 }
+

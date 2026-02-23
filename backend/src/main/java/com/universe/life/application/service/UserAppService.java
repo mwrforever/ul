@@ -1,6 +1,7 @@
 package com.universe.life.application.service;
 
 import com.universe.life.application.service.dto.UserTokenDTO;
+import com.universe.life.common.dto.PageResultDTO;
 import com.universe.life.common.exception.BizException;
 import com.universe.life.domain.entity.OrderEntity;
 import com.universe.life.domain.entity.PaymentRecordEntity;
@@ -19,8 +20,11 @@ import com.universe.life.interfaces.rest.dto.UserRegisterDTO;
 import com.universe.life.interfaces.rest.dto.UserResetPasswordDTO;
 import com.universe.life.interfaces.rest.dto.UserTradeHistoryItemDTO;
 import com.universe.life.interfaces.rest.dto.AuthEmailRegisterDTO;
+import com.universe.life.interfaces.rest.dto.AdminUserListItemDTO;
+import com.universe.life.interfaces.rest.dto.AdminUserUpdateDTO;
 import com.universe.life.interfaces.rest.dto.AuthWechatBindRegisterDTO;
 import io.jsonwebtoken.Claims;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -31,6 +35,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import com.universe.life.interfaces.rest.dto.AuthWechatLoginDTO;
@@ -89,7 +94,7 @@ public class UserAppService {
     public Long registerByEmail(AuthEmailRegisterDTO registerDTO) {
         boolean verified = captchaAppService.verifyEmailCaptcha(registerDTO.getEmail(), registerDTO.getCaptchaCode());
         if (!verified) {
-            throw new BizException(400, "captcha invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_INVALID);
         }
         String username = registerDTO.getUsername().trim();
         return createUser(
@@ -103,14 +108,14 @@ public class UserAppService {
     public UserTokenDTO bindWechatAndLogin(AuthWechatBindRegisterDTO bindRegisterDTO) {
         boolean verified = captchaAppService.verifyEmailCaptcha(bindRegisterDTO.getEmail(), bindRegisterDTO.getCaptchaCode());
         if (!verified) {
-            throw new BizException(400, "captcha invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_INVALID);
         }
         String wechatOpenId = resolveWechatOpenId(bindRegisterDTO);
         userRepository.findByWechatOpenId(wechatOpenId).ifPresent(existing -> {
-            throw new BizException(400, "wechat already bound");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_ALREADY_BOUND);
         });
         UserEntity userEntity = userRepository.findByEmail(bindRegisterDTO.getEmail())
-                .orElseThrow(() -> new BizException(404, "email user not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.EMAIL_USER_NOT_FOUND));
         userEntity.setWechatOpenId(wechatOpenId);
         userEntity.setUpdateTime(LocalDateTime.now());
         userRepository.saveUser(userEntity);
@@ -133,14 +138,14 @@ public class UserAppService {
         cleanupWechatBindTickets();
         WechatBindTicket ticket = wechatBindTicketMap.get(bindDTO.getBindTicket());
         if (ticket == null || ticket.expireAt().isBefore(LocalDateTime.now())) {
-            throw new BizException(400, "bind ticket invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.BIND_TICKET_INVALID);
         }
         boolean verified = captchaAppService.verifyEmailCaptcha(bindDTO.getEmail(), bindDTO.getCaptchaCode());
         if (!verified) {
-            throw new BizException(400, "captcha invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_INVALID);
         }
         userRepository.findByWechatOpenId(ticket.wechatOpenId()).ifPresent(existing -> {
-            throw new BizException(400, "wechat already bound");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_ALREADY_BOUND);
         });
         UserEntity userEntity = userRepository.findByEmail(bindDTO.getEmail()).orElse(null);
         if (userEntity == null) {
@@ -177,10 +182,10 @@ public class UserAppService {
         String username = userLoginDTO.getUsername();
         LocalDateTime lockUntil = lockUntilMap.get(username);
         if (lockUntil != null && lockUntil.isAfter(LocalDateTime.now())) {
-            throw new BizException(429, "account temporarily locked");
+            throw new BizException(429, com.universe.life.common.exception.ErrorMessageConstants.ACCOUNT_TEMPORARILY_LOCKED);
         }
         UserEntity userEntity = userRepository.findByUsername(username)
-                .orElseThrow(() -> new BizException(401, "bad credentials"));
+                .orElseThrow(() -> new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.BAD_CREDENTIALS));
         if (!passwordEncoder.matches(userLoginDTO.getPassword(), userEntity.getPasswordHash())) {
             int failCount = loginFailCounter.getOrDefault(username, 0) + 1;
             loginFailCounter.put(username, failCount);
@@ -188,7 +193,7 @@ public class UserAppService {
                 lockUntilMap.put(username, LocalDateTime.now().plusMinutes(5));
                 loginFailCounter.put(username, 0);
             }
-            throw new BizException(401, "bad credentials");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.BAD_CREDENTIALS);
         }
         loginFailCounter.put(username, 0);
         return issueToken(userEntity);
@@ -197,12 +202,12 @@ public class UserAppService {
     public UserTokenDTO refreshAccessToken(String refreshToken) {
         cleanupRevokedRefreshToken();
         if (revokedRefreshTokenMap.containsKey(refreshToken)) {
-            throw new BizException(401, "refresh token revoked");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.REFRESH_TOKEN_REVOKED);
         }
         Claims claims = jwtTokenProvider.parseToken(refreshToken);
         String tokenType = claims.get("type", String.class);
         if (!"refresh".equals(tokenType)) {
-            throw new BizException(401, "invalid token type");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.INVALID_TOKEN_TYPE);
         }
         Long userId = Long.parseLong(claims.getSubject());
         String username = claims.get("username", String.class);
@@ -220,7 +225,7 @@ public class UserAppService {
         Claims claims = jwtTokenProvider.parseToken(refreshToken);
         String tokenType = claims.get("type", String.class);
         if (!"refresh".equals(tokenType)) {
-            throw new BizException(401, "invalid token type");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.INVALID_TOKEN_TYPE);
         }
         revokedRefreshTokenMap.put(
                 refreshToken,
@@ -232,10 +237,10 @@ public class UserAppService {
         boolean verified = captchaAppService.verifyEmailCaptcha(
                 userResetPasswordDTO.getEmail(), userResetPasswordDTO.getCode());
         if (!verified) {
-            throw new BizException(400, "captcha invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_INVALID);
         }
         UserEntity userEntity = userRepository.findByEmail(userResetPasswordDTO.getEmail())
-                .orElseThrow(() -> new BizException(404, "user not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         userEntity.setPasswordHash(passwordEncoder.encode(userResetPasswordDTO.getNewPassword()));
         userEntity.setUpdateTime(LocalDateTime.now());
         userRepository.saveUser(userEntity);
@@ -243,23 +248,84 @@ public class UserAppService {
 
     public void changePassword(UserChangePasswordDTO userChangePasswordDTO) {
         UserEntity userEntity = userRepository.findById(userChangePasswordDTO.getUserId())
-                .orElseThrow(() -> new BizException(404, "user not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         if (!passwordEncoder.matches(userChangePasswordDTO.getOldPassword(), userEntity.getPasswordHash())) {
-            throw new BizException(400, "old password invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.OLD_PASSWORD_INVALID);
         }
         userEntity.setPasswordHash(passwordEncoder.encode(userChangePasswordDTO.getNewPassword()));
         userEntity.setUpdateTime(LocalDateTime.now());
         userRepository.saveUser(userEntity);
     }
 
+    public void setPayPassword(Long userId, String payPassword) {
+        UserEntity userEntity = userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+        if (payPassword == null || !payPassword.matches("\\d{6}")) {
+            throw new BizException(400, "payment password must be 6 digits");
+        }
+        userEntity.setPayPasswordHash(passwordEncoder.encode(payPassword));
+        userEntity.setUpdateTime(LocalDateTime.now());
+        userRepository.saveUser(userEntity);
+    }
+
+    public void sendPayPasswordCaptcha(Long userId) {
+        UserEntity userEntity = userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+        if (userEntity.getEmail() == null || userEntity.getEmail().isBlank()) {
+            throw new BizException(400, "profile email required");
+        }
+        captchaAppService.sendEmailCaptcha(userEntity.getEmail(), com.universe.life.interfaces.rest.dto.CaptchaScene.GENERAL);
+    }
+
+    public void setPayPasswordWithCaptcha(Long userId, String payPassword, String captchaCode) {
+        UserEntity userEntity = userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+        if (userEntity.getEmail() == null || userEntity.getEmail().isBlank()) {
+            throw new BizException(400, "profile email required");
+        }
+        boolean verified = captchaAppService.verifyEmailCaptcha(userEntity.getEmail(), captchaCode);
+        if (!verified) {
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CAPTCHA_INVALID);
+        }
+        setPayPassword(userId, payPassword);
+    }
+
+    public void verifyPayPassword(Long userId, String payPassword) {
+        UserEntity userEntity = userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+        String payPasswordHash = userEntity.getPayPasswordHash();
+        if (payPasswordHash == null || payPasswordHash.isBlank()) {
+            throw new BizException(400, "payment password not set");
+        }
+        if (payPassword == null || payPassword.isBlank()) {
+            throw new BizException(400, "payment password required");
+        }
+        if (!passwordEncoder.matches(payPassword, payPasswordHash)) {
+            throw new BizException(400, "payment password invalid");
+        }
+    }
+
+    public void creditBalance(Long userId, BigDecimal amount) {
+        validateBalanceAmount(amount);
+        userRepository.increaseBalance(userId, amount);
+    }
+
+    public void debitBalance(Long userId, BigDecimal amount) {
+        validateBalanceAmount(amount);
+        boolean success = userRepository.decreaseBalanceIfEnough(userId, amount);
+        if (!success) {
+            throw new BizException(400, "insufficient balance");
+        }
+    }
+
     public void updateUserProfile(UserProfileUpdateDTO userProfileUpdateDTO) {
         UserEntity userEntity = userRepository.findById(userProfileUpdateDTO.getUserId())
-                .orElseThrow(() -> new BizException(404, "user not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         if (userProfileUpdateDTO.getEmail() != null
                 && !userProfileUpdateDTO.getEmail().equals(userEntity.getEmail())) {
             userRepository.findByEmail(userProfileUpdateDTO.getEmail()).ifPresent(existing -> {
                 if (!existing.getId().equals(userEntity.getId())) {
-                    throw new BizException(400, "email already exists");
+                    throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.EMAIL_ALREADY_EXISTS);
                 }
             });
             userEntity.setEmail(userProfileUpdateDTO.getEmail());
@@ -276,7 +342,7 @@ public class UserAppService {
 
     public UserDetailDTO queryUserDetail(Long userId, int tradeLimit) {
         UserEntity userEntity = userRepository.findById(userId)
-                .orElseThrow(() -> new BizException(404, "user not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         int completedOrderCount = 0;
         List<OrderEntity> orderList = orderRepository.queryByUserId(userId);
         for (OrderEntity orderEntity : orderList) {
@@ -299,7 +365,57 @@ public class UserAppService {
                 completedOrderCount,
                 appealCount,
                 evaluationSummary,
+                userEntity.getBalanceAmount(),
+                userEntity.getPayPasswordHash() != null && !userEntity.getPayPasswordHash().isBlank(),
                 tradeHistory);
+    }
+
+    public PageResultDTO<AdminUserListItemDTO> pageAdminUsers(long pageNo, long pageSize, String keyword) {
+        PageResultDTO<UserEntity> pageResult = userRepository.pageUsers(pageNo, pageSize, keyword);
+        return new PageResultDTO<>(
+                pageResult.pageNo(),
+                pageResult.pageSize(),
+                pageResult.total(),
+                pageResult.records().stream().map(user -> new AdminUserListItemDTO(
+                        user.getId(),
+                        user.getUsername(),
+                        user.getEmail(),
+                        user.getPhone(),
+                        user.getCreditScore(),
+                        user.getCreateTime(),
+                        user.getUpdateTime())).collect(Collectors.toList()));
+    }
+
+    public void updateAdminUser(Long userId, AdminUserUpdateDTO updateDTO) {
+        UserEntity userEntity = userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+
+        if (updateDTO.getEmail() != null && !updateDTO.getEmail().isBlank()) {
+            String email = updateDTO.getEmail().trim();
+            if (!email.equals(userEntity.getEmail())) {
+                userRepository.findByEmail(email).ifPresent(existing -> {
+                    if (!existing.getId().equals(userEntity.getId())) {
+                        throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.EMAIL_ALREADY_EXISTS);
+                    }
+                });
+                userEntity.setEmail(email);
+            }
+        }
+        if (updateDTO.getPhone() != null) {
+            userEntity.setPhone(updateDTO.getPhone().trim());
+        }
+        if (updateDTO.getCreditScore() != null) {
+            userEntity.setCreditScore(updateDTO.getCreditScore());
+        }
+
+        userEntity.setUpdateTime(LocalDateTime.now());
+        userRepository.saveUser(userEntity);
+    }
+
+    public void deleteAdminUser(Long userId) {
+        userRepository.findById(userId)
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
+        userRepository.deleteById(userId);
     }
 
     private List<UserTradeHistoryItemDTO> buildTradeHistory(Long userId, int tradeLimit) {
@@ -357,16 +473,16 @@ public class UserAppService {
             String phone,
             String wechatOpenId) {
         userRepository.findByUsername(username).ifPresent(user -> {
-            throw new BizException(400, "username already exists");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.USERNAME_ALREADY_EXISTS);
         });
         if (email != null && !email.isBlank()) {
             userRepository.findByEmail(email).ifPresent(user -> {
-                throw new BizException(400, "email already exists");
+                throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.EMAIL_ALREADY_EXISTS);
             });
         }
         if (wechatOpenId != null && !wechatOpenId.isBlank()) {
             userRepository.findByWechatOpenId(wechatOpenId).ifPresent(user -> {
-                throw new BizException(400, "wechat already bound");
+                throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_ALREADY_BOUND);
             });
         }
         UserEntity userEntity = new UserEntity();
@@ -376,6 +492,7 @@ public class UserAppService {
         userEntity.setPhone(phone);
         userEntity.setWechatOpenId(wechatOpenId);
         userEntity.setCreditScore(100);
+        userEntity.setBalanceAmount(BigDecimal.ZERO);
         userEntity.setCreateTime(LocalDateTime.now());
         userEntity.setUpdateTime(LocalDateTime.now());
         userEntity.setDeleted(0);
@@ -402,6 +519,12 @@ public class UserAppService {
         return candidate;
     }
 
+    private void validateBalanceAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AMOUNT_INVALID);
+        }
+    }
+
     private String resolveWechatOpenId(AuthWechatBindRegisterDTO bindRegisterDTO) {
         if (bindRegisterDTO.getWechatOpenId() != null && !bindRegisterDTO.getWechatOpenId().isBlank()) {
             return bindRegisterDTO.getWechatOpenId().trim();
@@ -409,28 +532,29 @@ public class UserAppService {
         if (bindRegisterDTO.getWechatAuthCode() != null && !bindRegisterDTO.getWechatAuthCode().isBlank()) {
             return wechatOAuthService.exchangeCodeForOpenId(bindRegisterDTO.getWechatAuthCode().trim());
         }
-        throw new BizException(400, "wechat auth required");
+        throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_AUTH_REQUIRED);
     }
 
     private String resolveWechatOpenId(AuthWechatLoginDTO loginDTO) {
         cleanupWechatOauthStates();
         LocalDateTime expireAt = wechatOauthStateMap.remove(loginDTO.getState().trim());
         if (expireAt == null || expireAt.isBefore(LocalDateTime.now())) {
-            throw new BizException(400, "wechat state invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_STATE_INVALID);
         }
         return wechatOAuthService.exchangeCodeForOpenId(loginDTO.getWechatAuthCode().trim());
     }
 
     private void validateRedirectUri(String redirectUri) {
         if (redirectUri == null || redirectUri.isBlank()) {
-            throw new BizException(400, "redirect uri required");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.REDIRECT_URI_REQUIRED);
         }
         String value = redirectUri.trim().toLowerCase(Locale.ROOT);
         if (!value.startsWith("https://") && !value.startsWith("http://")) {
-            throw new BizException(400, "redirect uri invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.REDIRECT_URI_INVALID);
         }
     }
 
     private record WechatBindTicket(String wechatOpenId, LocalDateTime expireAt) {
     }
 }
+

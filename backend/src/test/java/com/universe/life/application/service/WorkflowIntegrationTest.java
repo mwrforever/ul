@@ -2,6 +2,7 @@ package com.universe.life.application.service;
 
 import com.universe.life.domain.enums.OrderStatus;
 import com.universe.life.interfaces.rest.dto.ChatSendDTO;
+import com.universe.life.interfaces.rest.dto.ChatSessionJoinDTO;
 import com.universe.life.interfaces.rest.dto.PayDTO;
 import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
@@ -63,6 +64,18 @@ class WorkflowIntegrationTest {
 
         Long orderId = tradeAppService.createOrderAfterApply(taskId, workerId);
         tradeAppService.approveOrder(orderId);
+
+        PayDTO depositPayDTO = new PayDTO();
+        depositPayDTO.setUserId(publisherId);
+        depositPayDTO.setOrderId(orderId);
+        depositPayDTO.setPaymentType("ALIPAY");
+        depositPayDTO.setAmount(new BigDecimal("100.00"));
+        Long depositPayId = paymentAppService.createPayment(depositPayDTO);
+        PaymentCallbackDTO depositCallbackDTO = new PaymentCallbackDTO();
+        depositCallbackDTO.setPaymentId(depositPayId);
+        depositCallbackDTO.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(depositCallbackDTO);
+
         tradeAppService.submitOrder(orderId);
         tradeAppService.confirmOrder(orderId);
 
@@ -88,6 +101,10 @@ class WorkflowIntegrationTest {
         chatSendDTO.setSessionId("session_test_main");
         chatSendDTO.setSenderId(workerId);
         chatSendDTO.setContent("hello");
+        ChatSessionJoinDTO chatSessionJoinDTO = new ChatSessionJoinDTO();
+        chatSessionJoinDTO.setSessionId("session_test_main");
+        chatSessionJoinDTO.setUserId(workerId);
+        chatAppService.joinSession(chatSessionJoinDTO);
         var savedMsg = chatAppService.sendMessage(chatSendDTO);
         Assertions.assertNotNull(savedMsg.getId());
         Assertions.assertFalse(chatAppService.queryMessageList("session_test_main", 1, 20).isEmpty());

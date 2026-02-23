@@ -63,7 +63,8 @@ public class JwtTokenProvider {
         try {
             return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
         } catch (Exception exception) {
-            throw new BizException(401, "invalid token");
+            throw new BizException(401, com.universe.life.common.exception.ErrorMessageConstants.INVALID_TOKEN);
         }
     }
 }
+

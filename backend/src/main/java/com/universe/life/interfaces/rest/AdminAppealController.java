@@ -2,10 +2,12 @@ package com.universe.life.interfaces.rest;
 
 import com.universe.life.application.service.AppealAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
+import com.universe.life.common.dto.PageResultDTO;
 import com.universe.life.domain.entity.AppealEntity;
+import com.universe.life.interfaces.rest.dto.AppealMediationDTO;
 import com.universe.life.interfaces.rest.dto.AppealProcessDTO;
+import com.universe.life.interfaces.rest.dto.AppealTransferDTO;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,13 +29,29 @@ public class AdminAppealController {
 
     @GetMapping
     @PreAuthorize("@pms.hasPermission('APPEAL_PROCESS')")
-    public ApiResponseDTO<List<AppealEntity>> query(@RequestParam(required = false) Long userId, @RequestParam(required = false) Long orderId) {
-        return ApiResponseDTO.success(appealAppService.queryAppealList(userId, orderId));
+    public ApiResponseDTO<PageResultDTO<AppealEntity>> query(
+            @RequestParam(defaultValue = "1") long pageNo,
+            @RequestParam(defaultValue = "10") long pageSize,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Long orderId) {
+        return ApiResponseDTO.success(appealAppService.pageAppealList(pageNo, pageSize, userId, orderId));
     }
 
     @PostMapping("/{appealId}/process")
     @PreAuthorize("@pms.hasPermission('APPEAL_PROCESS')")
     public ApiResponseDTO<AppealEntity> process(@PathVariable Long appealId, @Valid @RequestBody AppealProcessDTO appealProcessDTO) {
         return ApiResponseDTO.success(appealAppService.processAppeal(appealId, appealProcessDTO));
+    }
+
+    @PostMapping("/{appealId}/mediate")
+    @PreAuthorize("@pms.hasPermission('APPEAL_PROCESS')")
+    public ApiResponseDTO<AppealEntity> mediate(@PathVariable Long appealId, @Valid @RequestBody AppealMediationDTO mediationDTO) {
+        return ApiResponseDTO.success(appealAppService.mediateAppeal(appealId, mediationDTO));
+    }
+
+    @PostMapping("/{appealId}/transfer")
+    @PreAuthorize("@pms.hasPermission('APPEAL_PROCESS')")
+    public ApiResponseDTO<AppealEntity> transfer(@PathVariable Long appealId, @Valid @RequestBody AppealTransferDTO transferDTO) {
+        return ApiResponseDTO.success(appealAppService.transferAppealStaff(appealId, transferDTO));
     }
 }

@@ -28,6 +28,12 @@ export default [
     },
     rules: {
       ...tsPlugin.configs.recommended.rules,
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: ['**/shared/**', '../../shared/**', '../shared/**', 'shared/**'],
+        },
+      ],
     },
   },
 ];

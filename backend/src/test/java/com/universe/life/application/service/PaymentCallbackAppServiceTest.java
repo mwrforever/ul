@@ -53,6 +53,19 @@ class PaymentCallbackAppServiceTest {
         taskAppService.applyTask(taskId, workerId);
         Long orderId = tradeAppService.createOrderAfterApply(taskId, workerId);
         tradeAppService.approveOrder(orderId);
+
+        PayDTO depositPayDTO = new PayDTO();
+        depositPayDTO.setUserId(publisherId);
+        depositPayDTO.setOrderId(orderId);
+        depositPayDTO.setPaymentType("ALIPAY");
+        depositPayDTO.setAmount(new BigDecimal("94.00"));
+        Long depositPaymentId = paymentAppService.createPayment(depositPayDTO);
+
+        PaymentCallbackDTO depositCallback = new PaymentCallbackDTO();
+        depositCallback.setPaymentId(depositPaymentId);
+        depositCallback.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(depositCallback);
+
         tradeAppService.submitOrder(orderId);
         tradeAppService.confirmOrder(orderId);
 

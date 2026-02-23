@@ -33,9 +33,9 @@ public class AdminTaskReviewController {
         return ApiResponseDTO.success(taskAppService.approveTask(taskId));
     }
 
-    @PostMapping("/{taskId}/open")
+    @PostMapping("/{taskId}/reject")
     @PreAuthorize("@pms.hasPermission('TASK_REVIEW')")
-    public ApiResponseDTO<TaskEntity> open(@PathVariable Long taskId) {
-        return ApiResponseDTO.success(taskAppService.markTaskRecruiting(taskId));
+    public ApiResponseDTO<TaskEntity> reject(@PathVariable Long taskId) {
+        return ApiResponseDTO.success(taskAppService.rejectTask(taskId));
     }
 }

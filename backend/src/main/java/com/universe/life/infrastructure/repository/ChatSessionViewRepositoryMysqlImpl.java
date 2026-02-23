@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -25,11 +26,20 @@ public class ChatSessionViewRepositoryMysqlImpl implements ChatSessionViewReposi
     public ChatSessionViewEntity saveSessionView(ChatSessionViewEntity chatSessionViewEntity) {
         ChatSessionViewPO po = toPO(chatSessionViewEntity);
         if (po.getId() == null) {
-            chatSessionViewMapper.insert(po);
-            chatSessionViewEntity.setId(po.getId());
-            return chatSessionViewEntity;
+            try {
+                chatSessionViewMapper.insert(po);
+                chatSessionViewEntity.setId(po.getId());
+                return chatSessionViewEntity;
+            } catch (DuplicateKeyException duplicateKeyException) {
+                Optional<ChatSessionViewEntity> existing = findBySessionIdAndUserId(po.getSessionId(), po.getUserId());
+                if (existing.isEmpty() || existing.get().getId() == null) {
+                    throw duplicateKeyException;
+                }
+                po.setId(existing.get().getId());
+            }
         }
         chatSessionViewMapper.updateById(po);
+        chatSessionViewEntity.setId(po.getId());
         return chatSessionViewEntity;
     }
 

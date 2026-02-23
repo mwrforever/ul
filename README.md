@@ -1,29 +1,27 @@
-# ä¸‡è±¡ç”Ÿæ´»å¹³å°ï¼ˆåŒå‰ç«¯ + RBACï¼‰
+# ÍòÏóÉú»îÆ½Ì¨£¨Ë«Ç°¶Ë + RBAC£©
+## Ä¿Â¼
+- `backend`£ºSpring Boot 3 + DDD ËÄ²ã + JWT + RBAC
+- `frontend`£º¹ÜÀíºóÌ¨£¨²¿ÊğÂ·¾¶ `/admin`£©
+- `frontend-user`£ºÓÃ»§¶Ë£¨²¿ÊğÂ·¾¶ `/`£©
+- `docs/contracts`£º½Ó¿ÚÆõÔ¼ÎÄµµ
 
-## ç›®å½•
-- `backend`ï¼šSpring Boot 3 + DDD å››å±‚ + JWT + RBAC
-- `frontend`ï¼šç®¡ç†åå°ï¼ˆéƒ¨ç½²è·¯å¾„ `/admin`ï¼‰
-- `frontend-user`ï¼šç”¨æˆ·ç«¯ï¼ˆéƒ¨ç½²è·¯å¾„ `/`ï¼‰
-- `shared/types`ï¼šå‰åç«¯å…±äº« TS ç±»å‹
-- `docs/contracts`ï¼šæ¥å£å¥‘çº¦æ–‡æ¡£
-
-## å¯åŠ¨
-1. å¯åŠ¨ MySQL 8ã€Redis 7ã€‚
-2. é¦–æ¬¡æ‰§è¡Œ `backend/src/main/resources/sql/create_database.sql` åˆ›å»º `ul`ã€‚
-3. å¯åŠ¨åç«¯ï¼š
+## Æô¶¯
+1. Æô¶¯ MySQL 8¡¢Redis 7¡£
+2. Ê×´ÎÖ´ĞĞ `backend/src/main/resources/sql/create_database.sql` ´´½¨ `ul`¡£
+3. Æô¶¯ºó¶Ë£º
    - `cd backend`
    - `mvn spring-boot:run`
-4. å¯åŠ¨ç®¡ç†ç«¯ï¼š
+4. Æô¶¯¹ÜÀí¶Ë£º
    - `cd frontend`
    - `npm install`
    - `npm run dev`
-5. å¯åŠ¨ç”¨æˆ·ç«¯ï¼š
+5. Æô¶¯ÓÃ»§¶Ë£º
    - `cd frontend-user`
    - `npm install`
    - `npm run dev`
 
-## API è·¯å¾„çº¦å®š
-- è®¤è¯ï¼š`/api/auth/**`
-- ç”¨æˆ·ç«¯ï¼š`/api/app/**`
-- ç®¡ç†ç«¯ï¼š`/api/admin/**`
-- å…¼å®¹æ—§æ¥å£ï¼š`/api/users/login|refresh|logout`ï¼ˆå¸¦ `Deprecation` å“åº”å¤´ï¼‰
+## API Â·¾¶Ô¼¶¨
+- ÈÏÖ¤£º`/api/auth/**`
+- ÓÃ»§¶Ë£º`/api/app/**`
+- ¹ÜÀí¶Ë£º`/api/admin/**`
+- ¼æÈİ¾É½Ó¿Ú£º`/api/users/login|refresh|logout`£¨´ø `Deprecation` ÏìÓ¦Í·£©

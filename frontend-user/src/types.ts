@@ -12,12 +12,31 @@ export interface IUserToken {
   permissions: string[];
 }
 
+export interface INotification {
+  id: number;
+  userId: number;
+  targetType?: string;
+  targetId?: number | null;
+  clientType?: string;
+  title: string;
+  content: string;
+  popupFlag?: number;
+  expireTime?: string | null;
+  readFlag: number;
+  readTime?: string | null;
+  dismissedFlag?: number;
+  dismissedTime?: string | null;
+  createTime: string;
+}
+
 export interface ITask {
   id: number;
+  publisherUserId?: number;
   title: string;
   description: string;
   category: string;
   rewardAmount: string;
+  depositAmount?: string;
   deadline: string;
   status: string;
 }
@@ -25,8 +44,23 @@ export interface ITask {
 export interface IOrder {
   id: number;
   taskId: number;
+  publisherUserId?: number;
+  workerUserId?: number;
   amount: string;
   status: string;
+}
+
+export interface IAppeal {
+  id: number;
+  orderId: number;
+  applicantUserId: number;
+  appealType: string;
+  reason: string;
+  status: 'WAIT_PROCESSING' | 'PROCESSING' | 'COMPLETED' | string;
+  processResult?: string;
+  processNote?: string;
+  updateTime?: string;
+  createTime?: string;
 }
 
 export interface IPaymentRecord {
@@ -40,6 +74,15 @@ export interface IPaymentRecord {
   createTime: string;
 }
 
+export interface IPaymentCheckoutResult {
+  paymentId: number;
+  paymentStatus: string;
+  channelType: string;
+  channelOrderNo: string;
+  channelPayUrl: string;
+  channelRawResponse: string;
+}
+
 export interface IUserDetail {
   userId: number;
   username: string;
@@ -47,6 +90,8 @@ export interface IUserDetail {
   phone: string;
   avatarUrl: string | null;
   creditScore: number;
+  balanceAmount?: string;
+  hasPayPassword?: boolean;
 }
 
 export interface IChatMessage {
@@ -55,4 +100,30 @@ export interface IChatMessage {
   senderId: number;
   content: string;
   createTime: string;
+}
+
+export interface IChatSession {
+  sessionId: string;
+  userId: number;
+  topFlag: number;
+  muteFlag: number;
+  lastReadSeq: number;
+  unreadCount: number;
+  lastMessage: string;
+  lastMessageTime: string;
+}
+
+export interface IAvatarUploadResult {
+  avatarUrl: string;
+  fileName: string;
+  uploadTime: string;
+}
+
+export interface IChatFileUploadResult {
+  fileUrl: string;
+  fileName: string;
+  originalFileName: string;
+  fileSize: number;
+  contentType: string;
+  uploadTime: string;
 }

@@ -2,9 +2,13 @@ package com.universe.life.interfaces.rest;
 
 import com.universe.life.application.service.TaskAppService;
 import com.universe.life.application.service.TradeAppService;
+import com.universe.life.application.service.ChatAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
+import com.universe.life.common.exception.BizException;
+import com.universe.life.domain.entity.OrderEntity;
 import com.universe.life.domain.entity.TaskEntity;
 import com.universe.life.infrastructure.security.SecurityUserContext;
+import com.universe.life.interfaces.rest.dto.ChatSessionJoinDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import com.universe.life.interfaces.rest.dto.app.AppTaskApplyDTO;
 import com.universe.life.interfaces.rest.dto.app.AppTaskPublishDTO;
@@ -24,11 +28,17 @@ public class AppTaskController {
 
     private final TaskAppService taskAppService;
     private final TradeAppService tradeAppService;
+    private final ChatAppService chatAppService;
     private final SecurityUserContext securityUserContext;
 
-    public AppTaskController(TaskAppService taskAppService, TradeAppService tradeAppService, SecurityUserContext securityUserContext) {
+    public AppTaskController(
+            TaskAppService taskAppService,
+            TradeAppService tradeAppService,
+            ChatAppService chatAppService,
+            SecurityUserContext securityUserContext) {
         this.taskAppService = taskAppService;
         this.tradeAppService = tradeAppService;
+        this.chatAppService = chatAppService;
         this.securityUserContext = securityUserContext;
     }
 
@@ -75,5 +85,54 @@ public class AppTaskController {
     @GetMapping("/{taskId}")
     public ApiResponseDTO<TaskEntity> queryTaskDetail(@PathVariable Long taskId) {
         return ApiResponseDTO.success(taskAppService.queryTaskDetail(taskId));
+    }
+
+    @GetMapping("/{taskId}/orders")
+    public ApiResponseDTO<List<OrderEntity>> queryTaskOrders(
+            @PathVariable Long taskId,
+            @RequestParam(required = false) String status) {
+        Long currentUserId = securityUserContext.requireUserId();
+        List<OrderEntity> orders = tradeAppService.queryTaskOrderList(taskId, currentUserId);
+        if (status == null || status.isBlank()) {
+            return ApiResponseDTO.success(orders);
+        }
+        String normalized = status.trim().toUpperCase();
+        return ApiResponseDTO.success(orders.stream()
+                .filter(order -> order.getStatus() != null && order.getStatus().name().equals(normalized))
+                .toList());
+    }
+
+    @PostMapping("/{taskId}/cancel")
+    public ApiResponseDTO<TaskEntity> cancelTask(@PathVariable Long taskId) {
+        Long currentUserId = securityUserContext.requireUserId();
+        return ApiResponseDTO.success(taskAppService.cancelTaskByPublisher(taskId, currentUserId));
+    }
+
+    @PostMapping("/{taskId}/chat/session")
+    public ApiResponseDTO<String> createTaskChatSession(@PathVariable Long taskId) {
+        Long currentUserId = securityUserContext.requireUserId();
+        TaskEntity taskEntity = taskAppService.queryTaskDetail(taskId);
+        Long publisherUserId = taskEntity.getPublisherUserId();
+        if (publisherUserId == null) {
+            throw new BizException(400, "task publisher missing");
+        }
+        if (currentUserId.equals(publisherUserId)) {
+            throw new BizException(400, "cannot chat own task");
+        }
+        long minUserId = Math.min(currentUserId, publisherUserId);
+        long maxUserId = Math.max(currentUserId, publisherUserId);
+        // Keep session id length <= 64 for DB column universe_life_chat_session_view.session_id.
+        String sessionId = "t" + taskId + "_" + minUserId + "_" + maxUserId;
+        ChatSessionJoinDTO currentJoin = new ChatSessionJoinDTO();
+        currentJoin.setSessionId(sessionId);
+        currentJoin.setUserId(currentUserId);
+        chatAppService.joinSession(currentJoin);
+        if (!currentUserId.equals(publisherUserId)) {
+            ChatSessionJoinDTO publisherJoin = new ChatSessionJoinDTO();
+            publisherJoin.setSessionId(sessionId);
+            publisherJoin.setUserId(publisherUserId);
+            chatAppService.joinSession(publisherJoin);
+        }
+        return ApiResponseDTO.success(sessionId);
     }
 }

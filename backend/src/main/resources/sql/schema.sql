@@ -1,12 +1,16 @@
+
+
 CREATE TABLE IF NOT EXISTS `universe_life_user_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',
   `username` varchar(64) NOT NULL COMMENT 'username',
   `password_hash` varchar(255) NOT NULL COMMENT 'bcrypt password hash',
+  `pay_password_hash` varchar(255) DEFAULT NULL COMMENT 'bcrypt pay password hash',
   `email` varchar(255) DEFAULT NULL COMMENT 'email',
   `phone` varchar(32) DEFAULT NULL COMMENT 'phone',
   `wechat_open_id` varchar(128) DEFAULT NULL COMMENT 'wechat open id',
   `avatar_url` varchar(255) DEFAULT NULL COMMENT 'avatar url',
   `credit_score` int NOT NULL DEFAULT '100' COMMENT 'credit score',
+  `balance_amount` decimal(19,4) NOT NULL DEFAULT '0.0000' COMMENT 'wallet balance amount',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'update time',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'logic delete flag',
@@ -18,21 +22,21 @@ CREATE TABLE IF NOT EXISTS `universe_life_user_account` (
   KEY `idx_universe_life_user_account_update_time` (`update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='user account';
 
-SET @wechat_col_exists := (
+SET @user_balance_col_exists := (
   SELECT COUNT(1)
   FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'universe_life_user_account'
-    AND COLUMN_NAME = 'wechat_open_id'
+    AND COLUMN_NAME = 'balance_amount'
 );
-SET @wechat_col_sql := IF(
-  @wechat_col_exists = 0,
-  'ALTER TABLE `universe_life_user_account` ADD COLUMN `wechat_open_id` varchar(128) DEFAULT NULL COMMENT ''wechat open id''',
+SET @user_balance_col_sql := IF(
+  @user_balance_col_exists = 0,
+  'ALTER TABLE `universe_life_user_account` ADD COLUMN `balance_amount` decimal(19,4) NOT NULL DEFAULT ''0.0000'' COMMENT ''wallet balance amount'' AFTER `credit_score`',
   'SELECT 1'
 );
-PREPARE stmt_wechat_col FROM @wechat_col_sql;
-EXECUTE stmt_wechat_col;
-DEALLOCATE PREPARE stmt_wechat_col;
+PREPARE stmt_user_balance_col FROM @user_balance_col_sql;
+EXECUTE stmt_user_balance_col;
+DEALLOCATE PREPARE stmt_user_balance_col;
 
 CREATE TABLE IF NOT EXISTS `universe_life_task_info` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',
@@ -105,6 +109,9 @@ CREATE TABLE IF NOT EXISTS `universe_life_trade_appeal` (
   `reason` text NOT NULL COMMENT 'appeal reason',
   `evidence_urls` text COMMENT 'evidence urls',
   `status` int NOT NULL COMMENT 'appeal status',
+  `assigned_staff_user_id` bigint unsigned DEFAULT NULL COMMENT 'assigned staff user id',
+  `requirement_amount` decimal(19,4) DEFAULT NULL COMMENT 'requirement amount at creation',
+  `actual_paid_amount` decimal(19,4) DEFAULT NULL COMMENT 'actual paid amount for settlement',
   `process_result` varchar(64) DEFAULT NULL COMMENT 'process result',
   `process_note` text COMMENT 'process note',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
@@ -114,9 +121,75 @@ CREATE TABLE IF NOT EXISTS `universe_life_trade_appeal` (
   PRIMARY KEY (`id`),
   KEY `idx_universe_life_trade_appeal_order_id` (`order_id`),
   KEY `idx_universe_life_trade_appeal_applicant_user_id` (`applicant_user_id`),
+  KEY `idx_universe_life_trade_appeal_assigned_staff_user_id` (`assigned_staff_user_id`),
   KEY `idx_universe_life_trade_appeal_status` (`status`),
   KEY `idx_universe_life_trade_appeal_update_time` (`update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='trade appeal';
+
+-- Backward-compatible patches for existing databases (kept in one schema file).
+SET @appeal_assigned_staff_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_trade_appeal'
+    AND COLUMN_NAME = 'assigned_staff_user_id'
+);
+SET @appeal_assigned_staff_col_sql := IF(
+  @appeal_assigned_staff_col_exists = 0,
+  'ALTER TABLE `universe_life_trade_appeal` ADD COLUMN `assigned_staff_user_id` bigint unsigned DEFAULT NULL COMMENT ''assigned staff user id'' AFTER `status`',
+  'SELECT 1'
+);
+PREPARE stmt_appeal_assigned_staff_col FROM @appeal_assigned_staff_col_sql;
+EXECUTE stmt_appeal_assigned_staff_col;
+DEALLOCATE PREPARE stmt_appeal_assigned_staff_col;
+
+SET @appeal_requirement_amount_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_trade_appeal'
+    AND COLUMN_NAME = 'requirement_amount'
+);
+SET @appeal_requirement_amount_col_sql := IF(
+  @appeal_requirement_amount_col_exists = 0,
+  'ALTER TABLE `universe_life_trade_appeal` ADD COLUMN `requirement_amount` decimal(19,4) DEFAULT NULL COMMENT ''requirement amount at creation''',
+  'SELECT 1'
+);
+PREPARE stmt_appeal_requirement_amount_col FROM @appeal_requirement_amount_col_sql;
+EXECUTE stmt_appeal_requirement_amount_col;
+DEALLOCATE PREPARE stmt_appeal_requirement_amount_col;
+
+SET @appeal_actual_paid_amount_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_trade_appeal'
+    AND COLUMN_NAME = 'actual_paid_amount'
+);
+SET @appeal_actual_paid_amount_col_sql := IF(
+  @appeal_actual_paid_amount_col_exists = 0,
+  'ALTER TABLE `universe_life_trade_appeal` ADD COLUMN `actual_paid_amount` decimal(19,4) DEFAULT NULL COMMENT ''actual paid amount for settlement''',
+  'SELECT 1'
+);
+PREPARE stmt_appeal_actual_paid_amount_col FROM @appeal_actual_paid_amount_col_sql;
+EXECUTE stmt_appeal_actual_paid_amount_col;
+DEALLOCATE PREPARE stmt_appeal_actual_paid_amount_col;
+
+SET @appeal_assigned_staff_idx_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_trade_appeal'
+    AND INDEX_NAME = 'idx_universe_life_trade_appeal_assigned_staff_user_id'
+);
+SET @appeal_assigned_staff_idx_sql := IF(
+  @appeal_assigned_staff_idx_exists = 0,
+  'ALTER TABLE `universe_life_trade_appeal` ADD KEY `idx_universe_life_trade_appeal_assigned_staff_user_id` (`assigned_staff_user_id`)',
+  'SELECT 1'
+);
+PREPARE stmt_appeal_assigned_staff_idx FROM @appeal_assigned_staff_idx_sql;
+EXECUTE stmt_appeal_assigned_staff_idx;
+DEALLOCATE PREPARE stmt_appeal_assigned_staff_idx;
 
 CREATE TABLE IF NOT EXISTS `universe_life_payment_record` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',
@@ -175,19 +248,140 @@ CREATE TABLE IF NOT EXISTS `universe_life_chat_session_view` (
 CREATE TABLE IF NOT EXISTS `universe_life_common_notification` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',
   `user_id` bigint unsigned NOT NULL COMMENT 'user id',
+  `target_type` varchar(32) NOT NULL DEFAULT 'USER' COMMENT 'target type',
+  `target_id` bigint unsigned DEFAULT NULL COMMENT 'target object id',
+  `client_type` varchar(16) NOT NULL DEFAULT 'USER' COMMENT 'client type(USER/ADMIN)',
   `title` varchar(128) NOT NULL COMMENT 'notification title',
   `content` text NOT NULL COMMENT 'notification content',
+  `popup_flag` tinyint NOT NULL DEFAULT '0' COMMENT 'popup flag(0 no,1 yes)',
+  `expire_time` datetime DEFAULT NULL COMMENT 'announcement expire time',
   `read_flag` tinyint NOT NULL DEFAULT '0' COMMENT 'read flag(0 unread,1 read)',
   `read_time` datetime DEFAULT NULL COMMENT 'read time',
+  `dismissed_flag` tinyint NOT NULL DEFAULT '0' COMMENT 'dismissed by user(0 no,1 yes)',
+  `dismissed_time` datetime DEFAULT NULL COMMENT 'dismissed time',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'update time',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'logic delete flag',
   `version` int NOT NULL DEFAULT '0' COMMENT 'optimistic lock version',
   PRIMARY KEY (`id`),
   KEY `idx_universe_life_common_notification_user_id` (`user_id`),
+  KEY `idx_universe_life_common_notification_target` (`target_type`,`target_id`),
+  KEY `idx_universe_life_common_notification_client_type` (`client_type`),
   KEY `idx_universe_life_common_notification_read_flag` (`read_flag`),
   KEY `idx_universe_life_common_notification_update_time` (`update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='site notification';
+
+SET @notification_target_type_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'target_type'
+);
+SET @notification_target_type_col_sql := IF(
+  @notification_target_type_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `target_type` varchar(32) NOT NULL DEFAULT ''USER'' COMMENT ''target type'' AFTER `user_id`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_target_type_col FROM @notification_target_type_col_sql;
+EXECUTE stmt_notification_target_type_col;
+DEALLOCATE PREPARE stmt_notification_target_type_col;
+
+SET @notification_target_id_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'target_id'
+);
+SET @notification_target_id_col_sql := IF(
+  @notification_target_id_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `target_id` bigint unsigned DEFAULT NULL COMMENT ''target object id'' AFTER `target_type`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_target_id_col FROM @notification_target_id_col_sql;
+EXECUTE stmt_notification_target_id_col;
+DEALLOCATE PREPARE stmt_notification_target_id_col;
+
+SET @notification_client_type_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'client_type'
+);
+SET @notification_client_type_col_sql := IF(
+  @notification_client_type_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `client_type` varchar(16) NOT NULL DEFAULT ''USER'' COMMENT ''client type(USER/ADMIN)'' AFTER `target_id`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_client_type_col FROM @notification_client_type_col_sql;
+EXECUTE stmt_notification_client_type_col;
+DEALLOCATE PREPARE stmt_notification_client_type_col;
+
+SET @notification_popup_flag_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'popup_flag'
+);
+SET @notification_popup_flag_col_sql := IF(
+  @notification_popup_flag_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `popup_flag` tinyint NOT NULL DEFAULT ''0'' COMMENT ''popup flag(0 no,1 yes)'' AFTER `content`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_popup_flag_col FROM @notification_popup_flag_col_sql;
+EXECUTE stmt_notification_popup_flag_col;
+DEALLOCATE PREPARE stmt_notification_popup_flag_col;
+
+SET @notification_expire_time_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'expire_time'
+);
+SET @notification_expire_time_col_sql := IF(
+  @notification_expire_time_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `expire_time` datetime DEFAULT NULL COMMENT ''announcement expire time'' AFTER `popup_flag`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_expire_time_col FROM @notification_expire_time_col_sql;
+EXECUTE stmt_notification_expire_time_col;
+DEALLOCATE PREPARE stmt_notification_expire_time_col;
+
+SET @notification_dismissed_flag_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'dismissed_flag'
+);
+SET @notification_dismissed_flag_col_sql := IF(
+  @notification_dismissed_flag_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `dismissed_flag` tinyint NOT NULL DEFAULT ''0'' COMMENT ''dismissed by user(0 no,1 yes)'' AFTER `read_time`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_dismissed_flag_col FROM @notification_dismissed_flag_col_sql;
+EXECUTE stmt_notification_dismissed_flag_col;
+DEALLOCATE PREPARE stmt_notification_dismissed_flag_col;
+
+SET @notification_dismissed_time_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_common_notification'
+    AND COLUMN_NAME = 'dismissed_time'
+);
+SET @notification_dismissed_time_col_sql := IF(
+  @notification_dismissed_time_col_exists = 0,
+  'ALTER TABLE `universe_life_common_notification` ADD COLUMN `dismissed_time` datetime DEFAULT NULL COMMENT ''dismissed time'' AFTER `dismissed_flag`',
+  'SELECT 1'
+);
+PREPARE stmt_notification_dismissed_time_col FROM @notification_dismissed_time_col_sql;
+EXECUTE stmt_notification_dismissed_time_col;
+DEALLOCATE PREPARE stmt_notification_dismissed_time_col;
 
 CREATE TABLE IF NOT EXISTS `universe_life_org_department` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',

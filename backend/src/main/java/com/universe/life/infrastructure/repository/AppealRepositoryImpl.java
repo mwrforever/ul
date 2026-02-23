@@ -1,8 +1,10 @@
 package com.universe.life.infrastructure.repository;
 
+import com.universe.life.common.dto.PageResultDTO;
 import com.universe.life.domain.entity.AppealEntity;
 import com.universe.life.domain.repository.AppealRepository;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,39 @@ public class AppealRepositoryImpl implements AppealRepository {
     @Override
     public Optional<AppealEntity> findById(Long id) {
         return Optional.ofNullable(appealStore.get(id));
+    }
+
+    @Override
+    public List<AppealEntity> queryAll() {
+        return new ArrayList<>(appealStore.values());
+    }
+
+    @Override
+    public PageResultDTO<AppealEntity> pageAppeals(long pageNo, long pageSize, Long applicantUserId, Long orderId) {
+        long safePageNo = Math.max(1, pageNo);
+        long safePageSize = Math.max(1, Math.min(200, pageSize));
+
+        List<AppealEntity> filtered = new ArrayList<>();
+        for (AppealEntity item : appealStore.values()) {
+            if (applicantUserId != null && !applicantUserId.equals(item.getApplicantUserId())) {
+                continue;
+            }
+            if (orderId != null && !orderId.equals(item.getOrderId())) {
+                continue;
+            }
+            filtered.add(item);
+        }
+
+        filtered.sort(Comparator
+                .comparing(AppealEntity::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AppealEntity::getId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .reversed());
+
+        long total = filtered.size();
+        int fromIndex = (int) Math.min((safePageNo - 1) * safePageSize, total);
+        int toIndex = (int) Math.min(fromIndex + safePageSize, total);
+        List<AppealEntity> records = filtered.subList(fromIndex, toIndex);
+        return new PageResultDTO<>(safePageNo, safePageSize, total, records);
     }
 
     @Override

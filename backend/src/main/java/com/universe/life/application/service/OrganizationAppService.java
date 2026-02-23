@@ -39,11 +39,11 @@ public class OrganizationAppService {
     public Long createDepartment(DepartmentCreateDTO departmentCreateDTO) {
         Long parentId = departmentCreateDTO.getParentId();
         if (parentId != 0L && departmentRepository.findById(parentId).isEmpty()) {
-            throw new BizException(404, "parent department not found");
+            throw new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.PARENT_DEPARTMENT_NOT_FOUND);
         }
         Long leaderUserId = departmentCreateDTO.getLeaderUserId();
         if (leaderUserId != null && userRepository.findById(leaderUserId).isEmpty()) {
-            throw new BizException(404, "leader user not found");
+            throw new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.LEADER_USER_NOT_FOUND);
         }
         DepartmentEntity departmentEntity = new DepartmentEntity();
         departmentEntity.setParentId(parentId);
@@ -87,9 +87,9 @@ public class OrganizationAppService {
 
     public void bindUser(Long departmentId, Long userId) {
         DepartmentEntity departmentEntity = departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new BizException(404, "department not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.DEPARTMENT_NOT_FOUND));
         if (userRepository.findById(userId).isEmpty()) {
-            throw new BizException(404, "user not found");
+            throw new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND);
         }
         if (departmentUserRelRepository.findByDepartmentIdAndUserId(departmentId, userId).isPresent()) {
             return;
@@ -105,7 +105,7 @@ public class OrganizationAppService {
     }
 
     public List<Long> queryDepartmentUsers(Long departmentId) {
-        departmentRepository.findById(departmentId).orElseThrow(() -> new BizException(404, "department not found"));
+        departmentRepository.findById(departmentId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.DEPARTMENT_NOT_FOUND));
         List<DepartmentUserRelEntity> list = departmentUserRelRepository.queryByDepartmentId(departmentId);
         List<Long> result = new ArrayList<>(list.size());
         for (DepartmentUserRelEntity item : list) {
@@ -116,7 +116,7 @@ public class OrganizationAppService {
 
     public void bindRole(Long departmentId, String roleCode) {
         DepartmentEntity departmentEntity = departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new BizException(404, "department not found"));
+                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.DEPARTMENT_NOT_FOUND));
         if (departmentRoleRelRepository.findByDepartmentIdAndRoleCode(departmentId, roleCode).isPresent()) {
             return;
         }
@@ -131,7 +131,7 @@ public class OrganizationAppService {
     }
 
     public List<String> queryDepartmentRoles(Long departmentId) {
-        departmentRepository.findById(departmentId).orElseThrow(() -> new BizException(404, "department not found"));
+        departmentRepository.findById(departmentId).orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.DEPARTMENT_NOT_FOUND));
         List<DepartmentRoleRelEntity> list = departmentRoleRelRepository.queryByDepartmentId(departmentId);
         List<String> result = new ArrayList<>(list.size());
         for (DepartmentRoleRelEntity item : list) {
@@ -140,3 +140,4 @@ public class OrganizationAppService {
         return result;
     }
 }
+

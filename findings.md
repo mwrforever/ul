@@ -564,3 +564,228 @@
 - Completed user auth flow migration to auth-prefix endpoints in frontend-user (including reset password).
 - Fixed wechat callback/bind pages text corruption and unified API error passthrough UX.
 - Final quality gate status: backend tests pass, admin frontend lint/build pass, user frontend lint/build pass.
+
+## Update 2026-02-17: User frontend style baseline
+- Current user frontend uses desktop `Sider + topbar` admin-like shell; this weakens ecommerce feel.
+- Business routes and data APIs are already complete, so this task should focus on shell and visual system refactor without changing API contracts.
+- Redesign direction: marketplace storefront with brand top navigation, promotional hero, category quick actions, product-like recommendation cards, and stronger mobile navigation ergonomics.
+- React best-practice focus for this refactor:
+  - keep route-level lazy loading
+  - avoid additional request waterfalls
+  - preserve stable callbacks/dependencies where interaction handlers are passed to child components
+
+## Update 2026-02-17: Ecommerce redesign outcomes
+- Shell changed from admin-style side navigation to storefront-style top navigation + mobile bottom dock.
+- Home page transformed into ecommerce landing layout: promotional hero, quick-action categories, recommended task stream.
+- Visual system updated with ecommerce color palette, layered backgrounds, stronger card hierarchy, and refined interactive states.
+- Kept API contracts and route structure unchanged; preserved lazy-loaded page boundaries.
+- Fixed mojibake in task card labels (reward/cutoff/detail/apply).
+- Validation passed: `frontend-user` `npm run lint` and `npm run build`.
+
+## Update 2026-02-17: Chat/Payment refactor findings
+- Message UX issue root cause: page required manual sessionId input and directly loaded one fixed session (`task_2001`), not session-list driven.
+- Payment UX issue root cause: page allowed arbitrary orderId payment, not bound to actual payable orders, causing business disconnect.
+- Refactor strategy:
+  - chat: query `/api/app/chat/sessions`, select active session, then load `/history`
+  - payment: query `/api/app/orders`, restrict payment initiation to `WAIT_RECEIVE` orders
+  - recharge: keep backend contract unchanged while forcing recharge path to stay order-bound on frontend
+- Validation passed with current backend APIs; no contract break introduced.
+
+## Update 2026-02-17: Ecommerce UX alignment for chat/payments
+- Messages page now follows ecommerce IM pattern: searchable conversation list, unread filter, active conversation pane, bubble chat input area.
+- Payments page now follows ecommerce checkout pattern: pending order selection, cashier form, method selection including balance payment, and transaction summaries.
+- Removed ad-hoc operator-style forms and replaced with business-flow-driven interactions.
+- Fixed mojibake text in both pages by rewriting source files in UTF-8.
+
+## Update 2026-02-17: UX refinements by user feedback
+- Payments no longer split records into multiple always-visible modules; records are now user-selected via status filters.
+- Messages conversation pane and chat pane now maintain fixed viewport heights with internal scrolling.
+- Message history uses incremental fetching by increasing pageSize when chat panel scroll reaches bottom.
+
+## Update 2026-02-17: Wallet module integration
+- Wallet entry moved from top-level nav into profile submodule.
+- Profile page now owns both profile editing and wallet records filtering.
+- Legacy `/payments` path remains compatible via redirect to profile wallet tab.
+
+## Update 2026-02-18: Initial findings for integration task
+- Ç°¶Ë·ÖÎªÁ½¸ö¶ÀÁ¢¹¤³Ì£º`frontend-user`£¨ÓÃ»§¶Ë£©Óë `frontend`£¨¹ÜÀí¶Ë£©¡£
+- ÓÃ»§¶ËÒÑ´óÁ¿Ê¹ÓÃ `/api/app/**`£¬¹ÜÀí¶ËÒÑ´óÁ¿Ê¹ÓÃ `/api/admin/**`£¬»ù´¡ÁªÍ¨´æÔÚ¡£
+- Ö§¸¶ºó¶Ëµ±Ç°ÎªÕ¼Î»ÊµÏÖ£º`PaymentAppService#createPayment` ½öÂä¿â²¢·µ»Ø `paymentId`£¬Î´ÕæÕıµ÷ÓÃÇşµÀ SDK¡£
+- µ±Ç°ÅäÖÃÀï `universe.payment.wechat` ÎªÑİÊ¾×Ö¶Î£¨`app-id/mch-id/api-key`£©£¬²»×ãÒÔÖ§³Å¹Ù·½ SDK£¨Í¨³£»¹ĞèÉÌ»§Ö¤ÊéĞòÁĞºÅ¡¢APIv3 key¡¢Ë½Ô¿Â·¾¶¡¢notify URL£©¡£
+- ÓÃ»§¶Ë `CheckoutPage` Óë¹ÜÀí¶Ë `PaymentPage` µ±Ç°Ö»Ïû·Ñ `paymentId`£¬Î´Õ¹Ê¾ÇşµÀÖ§¸¶Òıµ¼²ÎÊı£¨Èç code_url£©¡£
+- Òò¡°×îĞÂ SDK¡±ÒªÇó£¬ĞèÔÚÏßºËÑé¹Ù·½¿â°æ±¾²¢ÒÔ¹Ù·½ÎÄµµ/²Ö¿âÊ¾ÀıÎª×¼¡£
+
+## Update 2026-02-18: Component/API gap plan (planned + delivered)
+### ÓÃ»§¶Ë£¨frontend-user£©
+- È±Ê§/ÓÅ»¯Ïî£¨¹æ»®£©£º
+  - Ö§¸¶½áËãÒ³È±ÉÙÇşµÀÖ§¸¶Òıµ¼ĞÅÏ¢Õ¹Ê¾£¨¶şÎ¬ÂëÁ´½Ó/ÇşµÀµ¥ºÅ£©¡£
+  - Ö§¸¶Á÷³ÌÈ±ÉÙ¡°´´½¨Ö§¸¶ºó¼ÌĞøÖ§¸¶¡±µÄÏÔÊ½¶¯×÷·´À¡¡£
+  - Ö§¸¶Ïà¹ØÀàĞÍÎ´³éÏó¶ÀÁ¢ checkout ·µ»Ø½á¹¹¡£
+- ÒÑÂäµØ£º
+  - `CheckoutPage` ¶Ô½Ó `/api/app/payments/checkout`¡£
+  - ĞÂÔö `IPaymentCheckoutResult` ÀàĞÍ²¢Õ¹Ê¾ `channelType/channelOrderNo/channelPayUrl`¡£
+
+### ¹ÜÀí¶Ë£¨frontend£©
+- È±Ê§/ÓÅ»¯Ïî£¨¹æ»®£©£º
+  - Ö§¸¶´´½¨ºóÎŞ·¨²é¿´ÇşµÀ·µ»Ø²ÎÊı£¬ÅÅÕÏĞÅÏ¢²»×ã¡£
+  - ¹ÜÀí¶Ë´´½¨Ö§¸¶ÈÔ×ß¾É½Ó¿Ú£¬È±ÉÙÓëÓÃ»§¶ËÒ»ÖÂµÄ checkout ÓïÒå¡£
+- ÒÑÂäµØ£º
+  - `PaymentPage` ¶Ô½Ó `/api/admin/payments/checkout`¡£
+  - ĞÂÔö¡°Latest Checkout Result¡±Õ¹Ê¾ÇşµÀÖ§¸¶ĞÅÏ¢¡£
+
+### ºó¶Ë£¨backend£©
+- È±Ê§/ÓÅ»¯Ïî£¨¹æ»®£©£º
+  - Ö§¸¶´´½¨½öÂä¿â£¬ÎŞ¹Ù·½Ö§¸¶ SDK ÏÂµ¥ÄÜÁ¦¡£
+  - ÅäÖÃ×Ö¶Î²»×ãÒÔÖ§³ÅÎ¢ĞÅÖ§¸¶¹Ù·½ Java SDK¡£
+  - È±ÉÙÍ³Ò»ÇşµÀÍø¹Ø³éÏó£¬²»ÀûÓÚÀ©Õ¹Ö§¸¶±¦/ÒøĞĞ¿¨¡£
+- ÒÑÂäµØ£º
+  - ÒıÈë `wechatpay-java:0.2.17`¡£
+  - ĞÂÔöÖ§¸¶Íø¹Ø³éÏó£º`PaymentChannelGateway` + `PaymentChannelGatewayRouter`¡£
+  - ĞÂÔöÎ¢ĞÅÍø¹ØÊµÏÖ£º`WechatNativePaymentChannelGateway`£¨ÆôÓÃºó×ß¹Ù·½ SDK£©¡£
+  - ĞÂÔö¶µµ×ÊµÏÖ£º`MockPaymentChannelGateway`£¨±ãÓÚ±¾µØÁªµ÷£©¡£
+  - ĞÂÔö checkout ·µ»Ø DTO£º`PaymentCheckoutResultDTO`¡£
+  - ĞÂÔö½Ó¿Ú£º
+    - `POST /api/app/payments/checkout`
+    - `POST /api/admin/payments/checkout`
+    - `POST /api/payments/checkout`
+
+## Update 2026-02-20: è®¢å•çŠ¶æ€é‡æ„å‰ç½®å‘ç°
+
+### æœ¬æ¬¡ä»»åŠ¡ç›®æ ‡ï¼ˆç”¨æˆ·æ–°å¢ï¼‰
+- å…ˆè¿è¡Œé¡¹ç›®å¹¶é‡æ„ `frontend-user` è®¢å•å‰ç«¯ç»„ä»¶ã€‚
+- åˆ†ç±»å¿…é¡»åŸºäºä¸¤å¥—çŠ¶æ€å®šä¹‰ï¼š
+  - å‘å¸ƒä»»åŠ¡çŠ¶æ€ï¼ˆå¾…å®¡æ ¸/å®¡æ ¸æ‹’ç»/æ‹›å‹Ÿä¸­/å¾…æ”¯ä»˜/æ”¯ä»˜ä¸­/æ”¯ä»˜å¤±è´¥/è¿›è¡Œä¸­/å·²å®Œæˆ/å·²å–æ¶ˆ/å·²ä¸‹æ¶/å¾…é€€æ¬¾/é€€æ¬¾ä¸­/é€€æ¬¾å¤±è´¥ï¼‰ã€‚
+  - æ¥å•åæ ¸å¿ƒçŠ¶æ€ï¼ˆå¾…å®¡æ‰¹/å·²æ‹’ç»/è¿›è¡Œä¸­/å¾…ç¡®è®¤/å¾…æ”¶æ¬¾/äº‰è®®ä¸­/ä»˜æ¬¾ä¸­/å·²å®Œæˆ/å·²æ”¾å¼ƒ/å·²å–æ¶ˆ/å¾…è¯„ä»·ï¼‰ã€‚
+- æ˜ç¡®ä¸šåŠ¡å…³é”®ç‚¹ï¼šå‘å¸ƒæ–¹ç¡®è®¤æ¥å•æ—¶ï¼Œéœ€è¦æ”¯ä»˜ 50% å®šé‡‘ã€‚
+- æ–°å¢â€œå‘å¸ƒéœ€æ±‚â€ç»„ä»¶å…¥å£ã€‚
+
+### ä»£ç ç°çŠ¶
+- è®¢å•é¡µä½äº `frontend-user/src/pages/OrdersPage.tsx`ã€‚
+- ç°æœ‰åˆ†ç±»é€»è¾‘ä½¿ç”¨å­—ç¬¦ä¸²æ¨¡ç³ŠåŒ¹é…ï¼š`WAIT_RECEIVE/IN_PROGRESS/PROCESS/SUCCESS/...`ï¼Œä¸æœ€æ–°çŠ¶æ€å®šä¹‰ä¸ä¸€è‡´ã€‚
+- é¡µé¢é¡¶éƒ¨å­˜åœ¨ä¸å‡†ç¡®ç»Ÿè®¡å¡ç‰‡ï¼ˆè®¢å•æ€»æ•°/å¾…æ”¯ä»˜/å¤„ç†ä¸­/å·²å®Œæˆï¼‰ï¼Œéœ€åˆ é™¤ã€‚
+- æ–‡ä»¶å­˜åœ¨ä¸­æ–‡ä¹±ç ï¼ˆMojibakeï¼‰ï¼Œå½±å“å¯è¯»æ€§å’Œå¯ç»´æŠ¤æ€§ã€‚
+- ä»»åŠ¡å¸‚åœºé¡µ `frontend-user/src/pages/TasksPage.tsx` ä»ä½¿ç”¨æ—§çŠ¶æ€æšä¸¾ï¼ˆå¦‚ `IN_PROGRESS`ï¼‰ï¼Œéœ€åœ¨é‡æ„æ—¶ç»Ÿä¸€çŠ¶æ€æ˜ å°„ã€‚
+
+### è¿è¡Œä¸ç¯å¢ƒå‘ç°
+- `frontend-user` å­˜åœ¨æ ‡å‡† Vite å¯åŠ¨è„šæœ¬ï¼š`npm run dev`ã€‚
+- å¯åŠ¨å‘½ä»¤æ‰§è¡Œä¸­è¢«ç”¨æˆ·ä¸­æ–­ï¼Œå°šæœªå®Œæˆå½“å‰ä¼šè¯ä¸‹çš„é¡µé¢è¡Œä¸ºæ ¸éªŒï¼ˆéœ€è¦åœ¨æ‰§è¡Œé˜¶æ®µé‡è¯•ï¼‰ã€‚
+
+### æŠ€æœ¯å†³ç­–ï¼ˆæœ¬ä»»åŠ¡ï¼‰
+- ä½¿ç”¨ `frontend-design`ï¼šåœ¨ç°æœ‰äº§å“é£æ ¼ä¸‹åšä¿¡æ¯æ¶æ„å‡çº§ï¼Œé‡ç‚¹æé«˜çŠ¶æ€å¯ç†è§£æ€§ä¸å¯æ“ä½œæ€§ã€‚
+- ä½¿ç”¨ `vercel-react-best-practices`ï¼šæŠ½ç¦»çŠ¶æ€æ˜ å°„å¸¸é‡ã€ä½¿ç”¨æ´¾ç”Ÿæ•°æ®ä¸ç¨³å®šè¿‡æ»¤é€»è¾‘ï¼Œé¿å…é­”æ³•å­—ç¬¦ä¸²ä¸é‡å¤è®¡ç®—ã€‚
+- ä¿ç•™å†å²è§„åˆ’æ–‡ä»¶ï¼Œé‡‡ç”¨â€œè¿½åŠ ä¸“é¡¹åŒºå—â€æ–¹å¼è®°å½•æœ¬æ¬¡ä»»åŠ¡ï¼Œé¿å…è¦†ç›–å·²æœ‰ä¸Šä¸‹æ–‡ã€‚
+
+## Update 2026-02-20: è®¢å•çŠ¶æ€é‡æ„æ‰§è¡Œå‘ç°
+- `OrdersPage` å·²ä»â€œæ€»æ•°/å¾…æ”¯ä»˜/å¤„ç†ä¸­/å·²å®Œæˆâ€æ”¹ä¸ºâ€œå…¨éƒ¨/å¾…å¤„ç†/æ‰§è¡Œä¸­/ç»“ç®—ä¸­/å·²å®Œæˆ/å¼‚å¸¸å…³é—­â€åˆ†ç»„è§†å›¾ï¼Œå¹¶å±•ç¤ºæ¯ç»„æ•°é‡ã€‚
+- æ–°å¢ `orderStatus` çŠ¶æ€æ˜ å°„å·¥å…·ï¼Œå…¼å®¹åç«¯å½“å‰æ—§çŠ¶æ€ï¼ˆå¦‚ `WAIT_APPROVAL`ï¼‰ä¸ç›®æ ‡æ ¸å¿ƒçŠ¶æ€ï¼ˆå¦‚ `PENDING/SUBMIT/PAYMENT`ï¼‰ã€‚
+- å‘å¸ƒéœ€æ±‚å…¥å£å·²è½åœ°ä¸ºå¯æäº¤è¡¨å•ç»„ä»¶ï¼Œè°ƒç”¨ `POST /api/app/tasks`ï¼Œå¹¶åœ¨é¡µé¢æ˜ç¡®æç¤ºâ€œç¡®è®¤æ¥å•æ—¶éœ€æ”¯ä»˜ 50% å®šé‡‘â€ã€‚
+- åŒæ­¥ä¿®å¤ä»»åŠ¡å¡ç‰‡å’Œä»»åŠ¡è¯¦æƒ…é¡µçš„ä¸­æ–‡å±•ç¤ºä¸ä»»åŠ¡çŠ¶æ€æ˜ å°„ï¼Œé¿å…ç»§ç»­æ˜¾ç¤ºä¹±ç ã€‚
+- å‰ç«¯è¿è¡ŒéªŒè¯ç»“æœï¼šVite å¼€å‘æœåŠ¡å¯å¯åŠ¨å¹¶ç›‘å¬ `http://127.0.0.1:5173`ã€‚
+
+## Update 2026-02-20: ç”¨æˆ·ç«¯å…¨å¤±è´¥æ ¹å› ä¸å¤„ç†
+- æœ¬åœ°éªŒè¯ `/api/app/tasks` è¿æ¥ `http://localhost:8080` è¿”å› `ECONNREFUSED`ï¼Œå½“å‰ä¼šè¯ä¸‹åç«¯æœªå¯åŠ¨ã€‚
+- å‰ç«¯å·²ä»ç¡¬ç¼–ç  `http://localhost:8080` æ”¹ä¸ºï¼š
+  - ä¼˜å…ˆ `VITE_API_BASE_URL`
+  - é»˜è®¤èµ°ç›¸å¯¹è·¯å¾„ `/api`ï¼ˆç”± Vite ä»£ç†è½¬å‘åˆ° `VITE_API_PROXY_TARGET`ï¼Œé»˜è®¤ `http://localhost:8080`ï¼‰
+- äº¤æ˜“é¡µç»“æ„å·²æŒ‰ä¸šåŠ¡æ‹†åˆ†ï¼š
+  - æˆ‘çš„éœ€æ±‚ï¼šçŠ¶æ€åˆ†ç»„ + å‘å¸ƒéœ€æ±‚å¼¹çª—
+  - æˆ‘çš„è®¢å•ï¼šè®¢å•æ ¸å¿ƒçŠ¶æ€åˆ†ç»„
+- å‘å¸ƒéœ€æ±‚è§¦å‘ç‚¹å·²æ”¾åœ¨â€œæˆ‘çš„éœ€æ±‚â€åˆ†ç±»ç»„ä»¶å¤´éƒ¨ã€‚
+
+## Update 2026-02-20: åŒç«¯æ¥å£æ ¸å¯¹ç»“æœ
+- ç”¨æˆ·ç«¯ï¼ˆfrontend-userï¼‰ï¼šå½“å‰è°ƒç”¨æ¥å£å‡å¯åœ¨ `/api/app/**`ã€`/api/auth/**`ã€`/api/files/**` åç«¯æ§åˆ¶å™¨ä¸­æ‰¾åˆ°å¯¹åº”å®ç°ã€‚
+- ç®¡ç†ç«¯ï¼ˆfrontendï¼‰ï¼šå½“å‰è°ƒç”¨æ¥å£å‡å¯åœ¨ `/api/admin/**`ã€`/api/auth/**`ã€`/api/users/**` åç«¯æ§åˆ¶å™¨ä¸­æ‰¾åˆ°å¯¹åº”å®ç°ã€‚
+- å·²æ¸…ç†â€œä¼ªè”è°ƒâ€æ¥æºï¼š
+  - ç¡¬ç¼–ç åç«¯åœ°å€ `localhost:8080`ï¼ˆHTTP/WSï¼‰
+  - ç®¡ç†é¡µé¢é»˜è®¤æµ‹è¯•ç”¨æˆ·ID `1001`
+  - ç®¡ç†èŠå¤©é¡µé»˜è®¤æµ‹è¯•ä¼šè¯ `session_123`
+- å¤‡æ³¨ï¼šæ¥å£æ–‡æ¡£ä¸æ§åˆ¶å™¨å®ç°ä¿æŒä¸€è‡´ï¼Œå½“å‰å‰ç«¯è°ƒç”¨æœªå‘ç°è·¯å¾„çº§ä¸åŒ¹é…ã€‚
+
+## Update 2026-02-20: ç”³è¯‰ç”Ÿå‘½å‘¨æœŸèƒ½åŠ›è½åœ°
+- ç”¨æˆ·æ¥å•åçš„è®¢å•å¯åœ¨ç”³è¯‰å—ç†åè¿›å…¥ `DISPUTING`ï¼Œå¹¶ä¿ç•™ç”³è¯‰å‰è®¢å•çŠ¶æ€å¿«ç…§ã€‚
+- ç”³è¯‰å—ç†åŠ¨ä½œä¼šå†»ç»“å…³é”®é‡‘é¢ï¼ˆè®¢å•é‡‘é¢ã€ä¿è¯é‡‘ï¼‰å¹¶è®°å½•åˆ°ç”³è¯‰è¡¨ã€‚
+- å—ç†åè‡ªåŠ¨åˆ›å»ºä¸¤æ¡ç‹¬ç«‹å®¢æœä¼šè¯ï¼šå‘˜å·¥-å‘å¸ƒæ–¹ã€å‘˜å·¥-æ¥å•æ–¹ã€‚
+- æ–°å¢å®¢æœè½¬æ¥æ¥å£ï¼ŒæŒ‰å‘˜å·¥IDåˆ‡æ¢å¹¶é‡å»ºä¼šè¯æ¥å…¥ã€‚
+- åè°ƒå®šä»·ç»“ç®—é€»è¾‘ï¼š
+  - åè°ƒä»· > ä¿è¯é‡‘ï¼šç”Ÿæˆè¡¥æ¬¾è®°å½•ï¼ˆéœ€æ±‚æ–¹è¡¥å·®é¢ï¼‰ï¼›
+  - åè°ƒä»· < ä¿è¯é‡‘ï¼šç”Ÿæˆé€€æ¬¾è®°å½•ï¼ˆå¹³å°é€€æ¬¾å·®é¢ï¼‰ï¼›
+  - åè°ƒä»· = ä¿è¯é‡‘ï¼šç›´æ¥ç»“æ¡ˆã€‚
+
+## Update 2026-02-21: ½Óµ¥ÉóÅúÓë±£Ö¤½ğÁ÷³ÌÅÅ²é
+- ÏÖ×´Æ«²î: approveOrder°Ñ¶©µ¥ÖÃÎªIN_PROGRESS, ÓëÏÈ¸¶±£Ö¤½ğ¹æÔò³åÍ»¡£
+- ÏÖ×´Æ«²î: /api/app/orders·µ»Ø·¢²¼·½+½Óµ¥·½¶©µ¥, Ç°¶ËÎÒµÄ½Óµ¥Î´Çø·Ö½ÇÉ«¡£
+- ÏÖ×´Æ«²î: WAIT_PAY³¬Ê±½ö¸ÄÈÎÎñ×´Ì¬, Î´Í¬²½¸Ä¶©µ¥×´Ì¬ÇÒÎ´»Ø¹öµ½RECRUITING¡£
+- ÏÖ×´Æ«²î: ÎÒµÄĞèÇóÈ±ÉÙ¸ÃÈÎÎñÏÂ½Óµ¥¼ÇÂ¼ÓëÉóÅú²Ù×÷Èë¿Ú¡£
+
+
+## Update 2026-02-21: Óà¶îÖ§¸¶¹¦ÄÜ¹æ»®Ç°ÖÃ·¢ÏÖ
+- ºó¶Ëµ±Ç°²»´æÔÚÕæÊµÇ®°üÕË»§Ä£ĞÍ:
+  - `UserEntity` / `UserPO` / `universe_life_user_account` ¾ùÎŞÓà¶î×Ö¶Î¡£
+  - `UserDetailDTO` ÎŞ `balanceAmount`£¬Ç°¶Ë `profile.balanceAmount` Îª¿ÉÑ¡Õ¼Î»£¬µ±Ç°¶àÎª `--`¡£
+- `PaymentAppService` ¶Ô `BALANCE` Ö§¸¶½öÖ´ĞĞÖ§¸¶ÃÜÂëĞ£Ñé:
+  - Î´×öÓà¶î³ä×ãĞÔĞ£Ñé¡£
+  - Î´×öÓà¶î¿Û¼õ¡£
+  - Î´×öÓà¶îÁ÷Ë®¼ÇÕË¡£
+- ³äÖµ/ÌáÏÖ½Ó¿ÚÄ¿Ç°½öĞ´ `payment_record`£¬²¢Î´Ó°ÏìÓÃ»§Óà¶î:
+  - `/api/app/payments/wallet/recharge`
+  - `/api/app/payments/wallet/withdraw`
+- ¶©µ¥Ö§¸¶×´Ì¬ÍÆ½øÒÑ¾ß±¸£¬µ«ÓëÓà¶îÕË»§Î´´òÍ¨:
+  - `handlePaymentCallback` ¿ÉÍÆ½ø `WAIT_PAY -> IN_PROGRESS`¡£
+  - Óà¶îÖ§¸¶Èô²»ÂäµØÕË»§¿Û¼õ£¬»á²úÉú¡°Ö§¸¶³É¹¦µ«Óà¶î²»±ä¡±µÄÒµÎñÈ±¿Ú¡£
+
+### ½áÂÛ
+- Óà¶îÖ§¸¶¹¦ÄÜ²»ÊÇ´¿Ç°¶ËÎÊÌâ£¬±ØĞëÍ¬²½×öºó¶ËÊı¾İÄ£ĞÍºÍ½»Ò×Ô­×ÓĞÔ¸ÄÔì¡£
+- ×îĞ¡¿ÉÓÃ±Õ»·Ó¦°üº¬: Óà¶î×Ö¶Î + Óà¶îÁ÷Ë® + BALANCE ¿Û¼õ + ¸öÈËÖĞĞÄÓà¶îÕ¹Ê¾ + ´íÎóÌáÊ¾±ê×¼»¯¡£
+
+## Update 2026-02-21: Óà¶îÖ§¸¶ÊµÊ©½×¶Î·¢ÏÖ
+- ±¾ÂÖ²ÉÈ¡×îĞ¡¿ÉÓÃ±Õ»·£ºĞÂÔöÓÃ»§Óà¶î×Ö¶Î + ¸´ÓÃ payment_record ×÷Îª×Ê½ğÁ÷Ë®À´Ô´¡£
+- BALANCE Ö§¸¶²»ÔÙ×ßÇşµÀÏÂµ¥£¬´´½¨Ö§¸¶µ¥ºóÖ±½ÓÍê³É¿Û¿îÓë×´Ì¬ÍÆ½ø¡£
+- ³äÖµÈëÕË¸ÄÎªÓÉÖ§¸¶»Øµ÷ SUCCESS ´¥·¢£¬ÇÒÍ¨¹ı×´Ì¬ÃİµÈ±ÜÃâÖØ¸´ÈëÕË¡£
+- Ç°¶Ë¼æÈİ balanceAmount Îª number/string Á½ÖÖĞòÁĞ»¯ĞÎÊ½£¨formatYuan ÒÑ¿É¼æÈİ£©¡£
+
+## Update 2026-02-23: ÉóÅúÖ§¸¶Á´Â·ÓëÖĞÎÄ»¯×¨ÏîÏÖ×´
+### 1) ÓÃ»§¶ËÉóÅúºóÎ´×Ô¶¯Ìø×ªÖ§¸¶Ò³
+- Î»ÖÃ£º`frontend-user/src/pages/orders/DemandDetailPage.tsx`
+- ÏÖ×´£º`approveMutation.onSuccess` Ö»µ¯ÌáÊ¾²¢Ë¢ĞÂ²éÑ¯£¬Î´Ìø×ªµ½½áËãÒ³¡£
+
+### 2) Ö§¸¶½ğ¶îËäÇ°¶Ë½û¸Ä£¬µ«ºó¶ËÈÔĞÅÈÎÇ°¶ËÈë²Î
+- Ç°¶Ë£º`frontend-user/src/components/ui/PaymentFormPanel.tsx` ÔÚ `fixedAmount` ³¡¾°½ûÓÃ½ğ¶îÊäÈë¡£
+- ºó¶Ë£º`backend/src/main/java/com/universe/life/application/service/PaymentAppService.java`
+  - ÏÈ½âÎö `payDTO.amount/amountFen` µÃµ½ `amount`£¬ÔÙÓë `expectedAmount` ±È½Ï¡£
+  - ÈÔÊôÓÚ¡°ÒÀÀµÇ°¶Ë´«½ğ¶îÔÙĞ£Ñé¡±µÄÄ£Ê½£¬²»ÊÇ¡°ºó¶ËÄÚ²¿¼ÆËã½ğ¶î²¢¿Û¿î¡±¡£
+
+### 3) ±£Ö¤½ğ¹æÔòÒÑÓĞ»ù´¡µ«Ğèºó¶ËÊÕ¿Ú
+- ·¢²¼ĞèÇóÊ±ÒÑ°´ 50% ¼ÆËã±£Ö¤½ğ£º`backend/src/main/java/com/universe/life/application/service/TaskAppService.java`¡£
+- Ö§¸¶Ê± `WAIT_PAY` Ê¹ÓÃ `task.depositAmount`£¬µ«µ±Ç°ÈÔÍ¨¹ı±È½ÏÇ°¶Ë´«Èë½ğ¶îÊµÏÖ¡£
+
+### 4) Ö§¸¶³É¹¦Ò³È±Ê§£¬ÎŞ·¨ 5 Ãë×Ô¶¯»ØÌøÉóÅúÒ³
+- Î»ÖÃ£º`frontend-user/src/pages/CheckoutPage.tsx`
+- ÏÖ×´£º³É¹¦ºó½öÔÚµ±Ç°Ò³Õ¹Ê¾Ö§¸¶Òıµ¼ĞÅÏ¢£¬Ã»ÓĞ¶ÀÁ¢³É¹¦Ò³Óëµ¹¼ÆÊ±»ØÌøÂß¼­¡£
+
+### 5) ¹ÜÀí¶Ë¿´°å¡°09ÔÂÔÂ¡±¸ùÒò
+- Î»ÖÃ£º`frontend/src/pages/StatsPage.tsx`
+- ÏÖ×´£º`Intl.DateTimeFormat('zh-CN', { month: '2-digit' })` ½á¹û±¾ÉíÒÑº¬¡°ÔÂ¡±£¬´úÂëÓÖÆ´½ÓÒ»´Î¡°ÔÂ¡±¡£
+
+### 6) Ç°¶Ë´íÎóÎÄ°¸ map ÈÔ´æÔÚ
+- Î»ÖÃ£º`frontend-user/src/services/http.ts` µÄ `parseApiError`¡£
+- ÏÖ×´£º´æÔÚÓ¢ÎÄ key -> ÖĞÎÄÎÄ°¸Ó³Éä±í£¬Óë¡°ºó¶Ë³£Á¿Ö±³öÖĞÎÄ´íÎó¡±ÒªÇó³åÍ»¡£
+
+### 7) ºó¶Ë´íÎó³£Á¿ÏÖ×´·çÏÕ
+- Î»ÖÃ£º`backend/src/main/java/com/universe/life/common/exception/ErrorMessageConstants.java`
+- ÏÖ×´£ºÒÑÓĞ¼¯ÖĞ³£Á¿£¬µ«´æÔÚ±àÂëÏÔÊ¾Òì³££¬ÇÒÈÔÓĞÉ¢ÂäÓ¢ÎÄÓ²±àÂë `BizException("...")`¡£
+
+### 8) ±¾×¨ÏîÖ±½ÓÓ°ÏìÎÄ¼ş
+- ÓÃ»§¶Ë£º
+  - `frontend-user/src/pages/orders/DemandDetailPage.tsx`
+  - `frontend-user/src/pages/CheckoutPage.tsx`
+  - `frontend-user/src/components/ui/PaymentFormPanel.tsx`
+  - `frontend-user/src/services/http.ts`
+  - `frontend-user/src/utils/orderStatus.ts`
+  - `frontend-user/src/utils/taskStatus.ts`
+- ºó¶Ë£º
+  - `backend/src/main/java/com/universe/life/application/service/PaymentAppService.java`
+  - `backend/src/main/java/com/universe/life/interfaces/rest/AppPaymentController.java`
+  - `backend/src/main/java/com/universe/life/interfaces/rest/dto/app/AppPayDTO.java`
+  - `backend/src/main/java/com/universe/life/common/exception/ErrorMessageConstants.java`
+- ¹ÜÀí¶Ë£º
+  - `frontend/src/pages/StatsPage.tsx`

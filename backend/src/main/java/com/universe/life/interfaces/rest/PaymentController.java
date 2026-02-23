@@ -3,6 +3,7 @@ package com.universe.life.interfaces.rest;
 import com.universe.life.application.service.PaymentAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
 import com.universe.life.domain.entity.PaymentRecordEntity;
+import com.universe.life.interfaces.rest.dto.PaymentCheckoutResultDTO;
 import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import com.universe.life.interfaces.rest.dto.PayDTO;
 import jakarta.validation.Valid;
@@ -33,6 +34,11 @@ public class PaymentController {
     @PostMapping
     public ApiResponseDTO<Long> createPayment(@Valid @RequestBody PayDTO payDTO) {
         return ApiResponseDTO.success(paymentAppService.createPayment(payDTO));
+    }
+
+    @PostMapping("/checkout")
+    public ApiResponseDTO<PaymentCheckoutResultDTO> createPaymentCheckout(@Valid @RequestBody PayDTO payDTO) {
+        return ApiResponseDTO.success(paymentAppService.createPaymentCheckout(payDTO));
     }
 
     @PostMapping("/callback")

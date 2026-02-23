@@ -865,3 +865,307 @@
   - backend: `mvn test -q` PASS
   - frontend(admin): `npm run lint` PASS, `npm run build` PASS
   - frontend-user: `npm run lint` PASS, `npm run build` PASS
+
+## Session: 2026-02-17 (frontend-user ecommerce redesign)
+- **Status:** in_progress
+- Actions taken:
+  - Loaded skills: `planning-with-files`, `frontend-design`, `vercel-react-best-practices`.
+  - Audited `frontend-user` shell/pages/styles and identified admin-like layout source (`App.tsx` + `global.css`).
+  - Started phase plan for ecommerce-style refactor with API/routing compatibility preserved.
+- Files modified:
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Update 2026-02-17 (frontend-user ecommerce redesign done)
+- **Status:** complete
+- Actions taken:
+  - Refactored `src/App.tsx` to ecommerce shell (top nav, marketing subnav, mobile bottom dock, drawer navigation).
+  - Rebuilt `src/pages/HomePage.tsx` into ecommerce landing sections with recommendation-driven hero and quick entries.
+  - Enhanced `src/components/ui/HeroPanel.tsx` with highlight tags support.
+  - Fixed mojibake and call-to-action copy in `src/components/ui/TaskCardV2.tsx`.
+  - Added ecommerce design system overrides in `src/styles/global.css`.
+  - Corrected file encodings back to UTF-8 after PowerShell write default produced UTF-16.
+  - Ran `npm run lint` and `npm run build` successfully in `frontend-user`.
+- Files modified:
+  - `frontend-user/src/App.tsx`
+  - `frontend-user/src/pages/HomePage.tsx`
+  - `frontend-user/src/components/ui/HeroPanel.tsx`
+  - `frontend-user/src/components/ui/TaskCardV2.tsx`
+  - `frontend-user/src/styles/global.css`
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Update 2026-02-17 (chat/payment refactor complete)
+- **Status:** complete
+- Actions taken:
+  - Added chat session type and rebuilt `MessagesPage` into session list + active conversation layout.
+  - Added join-session flow and message sending tied to selected session.
+  - Rebuilt `PaymentsPage` to source order options from `/api/app/orders` and limit creation to payable business orders.
+  - Added order payment and balance-topup modes, both bound to selected order.
+  - Improved `TaskDetailPage` status labels to user-facing Chinese labels.
+  - Added supporting ecommerce styles for session list and chat bubbles.
+  - Ran `npm run lint` and `npm run build` in `frontend-user` successfully.
+- Files modified:
+  - `frontend-user/src/types.ts`
+  - `frontend-user/src/pages/TaskDetailPage.tsx`
+  - `frontend-user/src/pages/MessagesPage.tsx`
+  - `frontend-user/src/pages/PaymentsPage.tsx`
+  - `frontend-user/src/styles/global.css`
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Update 2026-02-17 (message/payment ecommerce redesign done)
+- **Status:** complete
+- Actions taken:
+  - Rebuilt `MessagesPage` into conversation-workbench pattern with search/filter + active chat pane.
+  - Rebuilt `PaymentsPage` into checkout pattern with order selection and payment method buttons.
+  - Added dedicated message/payment styling classes in `global.css` for realistic ecommerce UI.
+  - Verified with `npm run lint` and `npm run build` under `frontend-user`.
+- Files modified:
+  - `frontend-user/src/pages/MessagesPage.tsx`
+  - `frontend-user/src/pages/PaymentsPage.tsx`
+  - `frontend-user/src/styles/global.css`
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Update 2026-02-17 (payment filter + fixed-height message layout)
+- **Status:** complete
+- Actions taken:
+  - Reworked `PaymentsPage` transaction area to segmented state views.
+  - Reworked `MessagesPage` to fixed-height list/chat containers with internal scrolling and incremental history loading.
+  - Added supporting fixed-layout styles in `global.css`.
+  - Validated with `npm run lint` and `npm run build`.
+- Files modified:
+  - `frontend-user/src/pages/MessagesPage.tsx`
+  - `frontend-user/src/pages/PaymentsPage.tsx`
+  - `frontend-user/src/styles/global.css`
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Update 2026-02-17 (wallet merged into profile)
+- **Status:** complete
+- Actions taken:
+  - Updated app navigation and title map to remove standalone wallet item.
+  - Added profile sub-tabs and embedded wallet records in `ProfilePage`.
+  - Redirected `/payments` to `/profile?tab=wallet` for backward compatibility.
+  - Verified with lint/build.
+- Files modified:
+  - `frontend-user/src/App.tsx`
+  - `frontend-user/src/pages/ProfilePage.tsx`
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+## Session: 2026-02-18 (Front/Admin integration + payment SDK)
+
+### Phase A: Analysis kickoff
+- **Status:** in_progress
+- Actions taken:
+  - 读取技能文档：`planning-with-files`、`frontend-design`、`vercel-react-best-practices`。
+  - 盘点仓库结构与核心文件：`backend/`、`frontend/`、`frontend-user/`、API 合同文档。
+  - 识别支付链路现状与联调缺口（后端仅返回 paymentId，前端无渠道引导参数展示）。
+  - 在线核验微信支付官方 Java SDK 文档与 Maven 版本，用于“官方最新 SDK”接入。
+- Files modified:
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+
+### Phase B/C/D: Implementation + validation
+- **Status:** complete
+- Actions taken:
+  - Backend:
+    - Added official WeChat Pay SDK dependency (`wechatpay-java:0.2.17`).
+    - Added payment gateway abstraction and WeChat Native gateway implementation.
+    - Extended payment creation flow to support checkout response with channel metadata.
+    - Added `/api/app/payments/checkout`, `/api/admin/payments/checkout`, `/api/payments/checkout`.
+    - Added payment config model and randomized placeholder config entries.
+  - Frontend User:
+    - Checkout page now calls `/api/app/payments/checkout` and shows pay URL/order info.
+    - Added `IPaymentCheckoutResult` type.
+  - Frontend Admin:
+    - Payment page now calls `/api/admin/payments/checkout` and shows latest checkout payload.
+    - Added `IPaymentCheckoutResult` type.
+- Validation:
+  - `backend`: `mvn -q test` -> PASS
+  - `frontend`: `npm run build` -> PASS
+  - `frontend-user`: `npm run build` -> PASS
+- Notes:
+  - During validation, backend tests initially failed because `JavaMailSender` bean was missing in test profile; fixed by adding minimal `spring.mail` test config.
+
+## Update 2026-02-18 (Live chain fix for admin/user apps)
+- 已修复管理端不可用关键链路：
+  - admin 401 跳转路径改为 `/admin/login`，避免错误跳转到用户端 `/login`。
+  - 种子账号密码统一为可用值并在 seed 重跑时强制更新 hash。
+- 已移除用户端钱包本地占位：
+  - `ProfilePage` 充值/提现改为真实后端接口调用。
+  - 后端新增 `wallet/recharge`、`wallet/withdraw` 接口并真实写入支付流水。
+- 已完成真实链路验证（非本地 mock）：
+  - 管理端登录 + dashboard/tasks/orders 接口均返回 200。
+  - 用户端 tasks/orders/payments 接口均返回 200。
+  - 钱包充值/提现均返回 200 且生成真实支付记录 ID。
+
+## Update 2026-02-20 (订单状态重构专项规划)
+- **Status:** planning-complete
+- Actions taken:
+  - 应用户要求启用 `planning-with-files` 技能并读取技能流程。
+  - 检查现有规划文件与仓库状态，确认本次任务需在历史计划上追加专项分节。
+  - 定位现有问题代码：`frontend-user/src/pages/OrdersPage.tsx`（状态分类不准确、中文乱码、统计卡片设计不匹配业务）。
+  - 追加本次专项计划到 `task_plan.md`（目标、分阶段任务、验收标准、风险）。
+  - 追加本次发现到 `findings.md`。
+- Files modified:
+  - `task_plan.md`
+  - `findings.md`
+  - `progress.md`
+- Blocking/Notes:
+  - `findings.md` 编码非 UTF-8，`apply_patch` 失败；已改用追加写入方式落盘。
+  - 前端运行验证在上次命令中被用户中断，需在执行阶段重新启动验证。
+- Next phase:
+  - 按 `task_plan.md` 的 Phase A~D 执行代码重构与校验。
+
+## Update 2026-02-20 (订单状态重构执行完成)
+- **Status:** complete
+- Actions taken:
+  - 新增 `frontend-user/src/utils/orderStatus.ts`：统一订单状态标签、阶段分组、时间线步骤。
+  - 重构 `frontend-user/src/pages/OrdersPage.tsx`：
+    - 删除顶部旧统计卡片；
+    - 新增阶段化 Segmented 过滤；
+    - 列表状态标签改为业务中文语义。
+  - 新增 `frontend-user/src/components/ui/PublishRequirementPanel.tsx` 并接入 `POST /api/app/tasks`。
+  - 重构 `frontend-user/src/components/ui/StatusTimeline.tsx` 使用统一状态映射。
+  - 修复任务状态相关展示：`TaskCardV2.tsx`、`TaskDetailPage.tsx`、`utils/taskStatus.ts`。
+  - 扩充任务页状态筛选：`TasksPage.tsx`。
+  - 样式补充：`frontend-user/src/styles/global.css`。
+- Validation:
+  - `frontend-user`: `npm run lint` -> PASS
+  - `frontend-user`: `npm run build` -> PASS
+  - `frontend-user`: `npm run dev -- --host 127.0.0.1 --port 5173` -> PASS（启动日志已确认）
+
+## Update 2026-02-20 (交易分类与弹窗发布完成)
+- **Status:** complete
+- Files changed:
+  - `frontend-user/src/pages/OrdersPage.tsx`
+  - `frontend-user/src/components/ui/PublishRequirementPanel.tsx`
+  - `frontend-user/src/services/http.ts`
+  - `frontend-user/vite.config.ts`
+  - `frontend-user/src/types.ts`
+  - `frontend-user/src/styles/global.css`
+- Validation:
+  - `npm run lint` -> PASS
+  - `npm run build` -> PASS
+- Runtime note:
+  - 前端开发服务可启动，但代理访问 `/api/*` 报 `ECONNREFUSED`，说明后端 8080 当前未启动。
+
+## Update 2026-02-20 (接口核对执行日志)
+- 扫描前端调用：`frontend-user/src`、`frontend/src` 全量 `apiGet/apiPost/apiPut/apiPostForm`。
+- 扫描后端接口：`backend/src/main/java/com/universe/life/interfaces/rest/*Controller` 映射注解。
+- 修复项：
+  - `frontend/src/services/http.ts`
+  - `frontend/vite.config.ts`
+  - `frontend/src/services/ws.ts`
+  - `frontend/src/pages/{OrderPage,AdminUsersPage,NotificationPage,PaymentPage,UserCenterPage,LoginPage,ChatPage}.tsx`
+- 校验：
+  - backend `mvn -q test` PASS
+  - frontend-user `npm run build` PASS
+  - frontend `npm run lint` PASS
+  - frontend `npm run build` PASS
+
+## Update 2026-02-20 (申诉争议扩展执行日志)
+- Backend changed:
+  - `application/service/AppealAppService.java`
+  - `interfaces/rest/AdminAppealController.java`
+  - `interfaces/rest/dto/{AppealProcessDTO,AppealMediationDTO,AppealTransferDTO}.java`
+  - `domain/entity/AppealEntity.java`
+  - `infrastructure/persistence/po/AppealPO.java`
+  - `infrastructure/repository/AppealRepositoryMysqlImpl.java`
+  - `resources/sql/schema.sql`
+  - `test/java/.../AppealAppServiceTest.java`
+- Frontend admin changed:
+  - `frontend/src/pages/AppealPage.tsx`
+  - `frontend/src/types/api.ts`
+- Validation:
+  - backend `mvn -q test` PASS
+  - frontend `npm run lint` PASS
+  - frontend `npm run build` PASS
+
+## 2026-02-20 运行与重构进展
+- 端口确认：5173 管理端、5174 用户端、8080 后端均监听。
+- 管理端页面风格完成统一，替换旧式卡片+默认布局为品牌化后台风格。
+- 保持接口不变，继续使用真实后端数据。
+
+## 2026-02-20 金额分制改造
+- 支付/充值/提现/申诉协调接口新增 mountFen(Long) 入参，后端优先按分解析并兼容原 mount。
+- 管理端与用户端金额输入改为 InputNumber stringMode，提交时转换为 amountFen，避免浮点精度和大数字截断。
+- 新增 money 工具函数（normalize/format/yuan->fen）并完成构建验证。
+
+## 2026-02-20 账号与SQL初始化
+- 拆分申诉生命周期字段迁移到独立文件：sql/migrations/20260220_appeal_lifecycle_columns.sql。
+- 初始化管理账号：admin001/admin002/admin003（admin1010），初始化用户账号：user001/user002/user003（user1010）。
+- 为 user001~003 初始化一人一条发布需求和一人一条接单订单记录（循环接单）。
+- 已验证 admin001、user001 可通过 /api/auth/login 登录返回 200。
+
+## 2026-02-20 申诉金额模型精简
+- 申诉只保留两个金额字段：requirementAmount（创建金额）与 actualPaidAmount（实付金额）。
+- 协调结算改为按实付金额结算：delta=actualPaidAmount-requirementAmount，正数补款、负数退款。
+- 管理端申诉页面改为只输入实付金额。
+
+### 2026-02-21
+- 完成状态流转与会话联动修正：新增 app 端订单取消接口、任务详情创建会话接口；用户端订单/支付/详情/消息页完成对应交互。
+- 验证：mvn -DskipTests compile、
+pm run lint(frontend-user)、
+pm run build(frontend-user) 全部通过。
+
+### Update 2026-02-21 需求审批与保证金支付流程
+- Status: in_progress
+- 已完成: 前后端现状排查与根因定位。
+- 下一步: 修改后端状态机与接口，再更新前端交互并验证。
+
+- 已完成: 后端mvn test通过(22/22), frontend-user构建通过。
+- 已完成: 我的需求审批+保证金支付+超时回滚流程代码落地。
+
+- 2026-02-21: 订单模块已拆分为子路由页面（/orders/demands, /orders/demands/:taskId, /orders/taking），并在顶栏增加路径导航。
+- 验证: frontend-user npm run build 通过。
+
+
+### Update 2026-02-21 余额支付功能规划
+- Status: in_progress
+- 已完成:
+  - 使用 planning-with-files 追加余额支付专项计划到 `task_plan.md`。
+  - 完成后端现状核查: 用户无余额字段，余额支付未扣减，充值提现未入余额账。
+  - 完成前端现状核查: 已有支付方式分组和支付密码弹窗，但余额展示依赖占位字段。
+- 下一步:
+  - 先落地数据库迁移与后端钱包账户/流水模型。
+  - 再改造 PaymentAppService 的 BALANCE 分支与状态推进。
+  - 最后联调 frontend-user 并补测试/构建验证。
+
+### Update 2026-02-21 余额支付功能实施完成
+- Status: complete (MVP)
+- 完成项:
+  - 用户余额字段贯通（domain/po/repository/schema/seed）。
+  - 余额支付逻辑贯通（密码校验 -> 扣减余额 -> 支付成功 -> 订单/需求流转）。
+  - 充值回调入账与回调幂等。
+  - 提现扣减余额。
+  - 前端错误提示与余额支付成功展示优化。
+  - 验证通过: `backend mvn -q "-Dtest=PaymentFlowAppServiceTest,PaymentCallbackAppServiceTest" test`、`backend mvn -q -DskipTests compile`、`frontend-user npm run build`。
+- 待增强:
+  - frontend-user lint 当前存在历史 no-undef 报错（与本次改动无关）。
+  - 独立 wallet_ledger 账本表可作为下一步增强。
+
+### Update 2026-02-23 ����֧���ջ������Ļ�ר��滮
+- Status: planned
+- �����:
+  - ʹ�� `planning-with-files` ����ִ�лỰ catchup��
+  - ������ⶨ���Ų���������ȷ�ϣ��û�������ҳ��֧��ҳ�����֧�����񡢹����˿��塢ǰ�˴���ӳ�䣩��
+  - �� `task_plan.md` ���� 2026-02-23 ר��ƻ���Phase A~F + ���ձ�׼����
+  - �� `findings.md` ׷�ӱ�ר����״������Ӱ���ļ��嵥��
+- �ؼ�����:
+  - ������δ�Զ�����֧��ҳ������ʾ+ˢ�£���
+  - �����ͨ����ǰ�˴���� + �Ƚϡ�����֧���������ϡ�����ڲ�����ۿĿ�ꡣ
+  - �����˽�6���� X ���ظ�ƴ�ӡ��¡����¡�09���¡���
+  - �û����Դ��� `parseApiError` ӳ�����Ӧ��Ϊ������Ĵ�����ֱ����
+- ��һ��:
+  - ���ƻ��� Phase A ��ʼʵʩ������죬����׶λع���ԣ�backend test + frontend/admin build + frontend-user build����

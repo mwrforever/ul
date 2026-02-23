@@ -3,6 +3,7 @@ package com.universe.life.interfaces.rest;
 import com.universe.life.application.service.NotificationAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
 import com.universe.life.domain.entity.NotificationEntity;
+import com.universe.life.infrastructure.security.SecurityUserContext;
 import com.universe.life.interfaces.rest.dto.NotificationCreateDTO;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -20,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminNotificationController {
 
     private final NotificationAppService notificationAppService;
+    private final SecurityUserContext securityUserContext;
 
-    public AdminNotificationController(NotificationAppService notificationAppService) {
+    public AdminNotificationController(NotificationAppService notificationAppService, SecurityUserContext securityUserContext) {
         this.notificationAppService = notificationAppService;
+        this.securityUserContext = securityUserContext;
     }
 
     @PostMapping
@@ -37,9 +40,23 @@ public class AdminNotificationController {
         return ApiResponseDTO.success(notificationAppService.queryNotificationList(userId));
     }
 
+    @GetMapping("/popup")
+    @PreAuthorize("@pms.hasPermission('NOTIFICATION_MANAGE')")
+    public ApiResponseDTO<List<NotificationEntity>> popup() {
+        Long currentUserId = securityUserContext.requireUserId();
+        return ApiResponseDTO.success(notificationAppService.queryPopupAnnouncements(currentUserId, "ADMIN"));
+    }
+
     @PostMapping("/{notificationId}/read")
     @PreAuthorize("@pms.hasPermission('NOTIFICATION_MANAGE')")
     public ApiResponseDTO<NotificationEntity> markRead(@PathVariable Long notificationId) {
         return ApiResponseDTO.success(notificationAppService.markRead(notificationId));
+    }
+
+    @PostMapping("/{notificationId}/dismiss")
+    @PreAuthorize("@pms.hasPermission('NOTIFICATION_MANAGE')")
+    public ApiResponseDTO<NotificationEntity> dismiss(@PathVariable Long notificationId) {
+        Long currentUserId = securityUserContext.requireUserId();
+        return ApiResponseDTO.success(notificationAppService.dismissForCurrentUser(notificationId, currentUserId));
     }
 }

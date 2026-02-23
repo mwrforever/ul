@@ -15,6 +15,9 @@
 
 ## Payments
 - `POST /api/app/payments`
+- `POST /api/app/payments/checkout`
+- `POST /api/app/payments/wallet/recharge`
+- `POST /api/app/payments/wallet/withdraw`
 - `GET /api/app/payments`
 - `GET /api/app/payments/flows`
 

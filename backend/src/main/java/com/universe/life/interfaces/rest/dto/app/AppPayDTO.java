@@ -9,8 +9,9 @@ public class AppPayDTO {
     private Long orderId;
     @NotBlank
     private String paymentType;
-    @NotNull
     private BigDecimal amount;
+    private Long amountFen;
+    private String payPassword;
 
     public Long getOrderId() { return orderId; }
     public void setOrderId(Long orderId) { this.orderId = orderId; }
@@ -18,4 +19,8 @@ public class AppPayDTO {
     public void setPaymentType(String paymentType) { this.paymentType = paymentType; }
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
+    public Long getAmountFen() { return amountFen; }
+    public void setAmountFen(Long amountFen) { this.amountFen = amountFen; }
+    public String getPayPassword() { return payPassword; }
+    public void setPayPassword(String payPassword) { this.payPassword = payPassword; }
 }

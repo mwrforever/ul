@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.baomidou.mybatisplus.annotation.Version;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -27,7 +26,6 @@ public class TaskPO {
     private LocalDateTime updateTime;
     @TableLogic
     private Integer deleted;
-    @Version
     private Integer version;
 
     public Long getId() { return id; }

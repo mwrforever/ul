@@ -11,16 +11,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     public ApiResponseDTO<Void> handleBiz(BizException exception) {
-        return ApiResponseDTO.fail(exception.getCode(), exception.getMessage());
+        String message = exception.getMessage();
+        if (message == null || message.isBlank()) {
+            message = ErrorMessageConstants.SERVICE_ERROR;
+        }
+        return ApiResponseDTO.fail(exception.getCode(), message);
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class})
     public ApiResponseDTO<Void> handleValid(Exception exception) {
-        return ApiResponseDTO.fail(400, exception.getMessage());
+        return ApiResponseDTO.fail(400, ErrorMessageConstants.VALIDATION_FAILED);
     }
 
     @ExceptionHandler(Exception.class)
     public ApiResponseDTO<Void> handleAll(Exception exception) {
-        return ApiResponseDTO.fail(500, exception.getMessage());
+        return ApiResponseDTO.fail(500, ErrorMessageConstants.SERVICE_ERROR);
     }
 }

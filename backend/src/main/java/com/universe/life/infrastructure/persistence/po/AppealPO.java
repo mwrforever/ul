@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @TableName("universe_life_trade_appeal")
@@ -18,6 +19,9 @@ public class AppealPO {
     private String reason;
     private String evidenceUrls;
     private Integer status;
+    private Long assignedStaffUserId;
+    private BigDecimal requirementAmount;
+    private BigDecimal actualPaidAmount;
     private String processResult;
     private String processNote;
     private LocalDateTime createTime;
@@ -41,6 +45,12 @@ public class AppealPO {
     public void setEvidenceUrls(String evidenceUrls) { this.evidenceUrls = evidenceUrls; }
     public Integer getStatus() { return status; }
     public void setStatus(Integer status) { this.status = status; }
+    public Long getAssignedStaffUserId() { return assignedStaffUserId; }
+    public void setAssignedStaffUserId(Long assignedStaffUserId) { this.assignedStaffUserId = assignedStaffUserId; }
+    public BigDecimal getRequirementAmount() { return requirementAmount; }
+    public void setRequirementAmount(BigDecimal requirementAmount) { this.requirementAmount = requirementAmount; }
+    public BigDecimal getActualPaidAmount() { return actualPaidAmount; }
+    public void setActualPaidAmount(BigDecimal actualPaidAmount) { this.actualPaidAmount = actualPaidAmount; }
     public String getProcessResult() { return processResult; }
     public void setProcessResult(String processResult) { this.processResult = processResult; }
     public String getProcessNote() { return processNote; }

@@ -1,6 +1,8 @@
 package com.universe.life.infrastructure.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.universe.life.common.dto.PageResultDTO;
 import com.universe.life.domain.entity.AppealEntity;
 import com.universe.life.domain.enums.AppealStatus;
 import com.universe.life.domain.repository.AppealRepository;
@@ -40,6 +42,28 @@ public class AppealRepositoryMysqlImpl implements AppealRepository {
     }
 
     @Override
+    public List<AppealEntity> queryAll() {
+        LambdaQueryWrapper<AppealPO> wrapper = new LambdaQueryWrapper<AppealPO>()
+                .orderByDesc(AppealPO::getCreateTime)
+                .orderByDesc(AppealPO::getId);
+        return toAppealEntityList(appealMapper.selectList(wrapper));
+    }
+
+    @Override
+    public PageResultDTO<AppealEntity> pageAppeals(long pageNo, long pageSize, Long applicantUserId, Long orderId) {
+        long safePageNo = Math.max(1, pageNo);
+        long safePageSize = Math.max(1, Math.min(200, pageSize));
+        Page<AppealPO> page = new Page<>(safePageNo, safePageSize);
+        LambdaQueryWrapper<AppealPO> wrapper = new LambdaQueryWrapper<AppealPO>()
+                .eq(applicantUserId != null, AppealPO::getApplicantUserId, applicantUserId)
+                .eq(orderId != null, AppealPO::getOrderId, orderId)
+                .orderByDesc(AppealPO::getCreateTime)
+                .orderByDesc(AppealPO::getId);
+        Page<AppealPO> resultPage = appealMapper.selectPage(page, wrapper);
+        return new PageResultDTO<>(safePageNo, safePageSize, resultPage.getTotal(), toAppealEntityList(resultPage.getRecords()));
+    }
+
+    @Override
     public List<AppealEntity> queryByApplicantUserId(Long applicantUserId) {
         LambdaQueryWrapper<AppealPO> wrapper = new LambdaQueryWrapper<AppealPO>()
                 .eq(AppealPO::getApplicantUserId, applicantUserId);
@@ -70,6 +94,9 @@ public class AppealRepositoryMysqlImpl implements AppealRepository {
         appealPO.setReason(appealEntity.getReason());
         appealPO.setEvidenceUrls(appealEntity.getEvidenceUrls());
         appealPO.setStatus(appealEntity.getStatus() == null ? null : appealEntity.getStatus().ordinal());
+        appealPO.setAssignedStaffUserId(appealEntity.getAssignedStaffUserId());
+        appealPO.setRequirementAmount(appealEntity.getRequirementAmount());
+        appealPO.setActualPaidAmount(appealEntity.getActualPaidAmount());
         appealPO.setProcessResult(appealEntity.getProcessResult());
         appealPO.setProcessNote(appealEntity.getProcessNote());
         appealPO.setCreateTime(appealEntity.getCreateTime());
@@ -91,6 +118,9 @@ public class AppealRepositoryMysqlImpl implements AppealRepository {
         appealEntity.setReason(appealPO.getReason());
         appealEntity.setEvidenceUrls(appealPO.getEvidenceUrls());
         appealEntity.setStatus(appealPO.getStatus() == null ? null : AppealStatus.values()[appealPO.getStatus()]);
+        appealEntity.setAssignedStaffUserId(appealPO.getAssignedStaffUserId());
+        appealEntity.setRequirementAmount(appealPO.getRequirementAmount());
+        appealEntity.setActualPaidAmount(appealPO.getActualPaidAmount());
         appealEntity.setProcessResult(appealPO.getProcessResult());
         appealEntity.setProcessNote(appealPO.getProcessNote());
         appealEntity.setCreateTime(appealPO.getCreateTime());

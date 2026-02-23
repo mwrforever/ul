@@ -2,6 +2,7 @@ package com.universe.life.domain.entity;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.math.BigDecimal;
 
 public class UserEntity {
 
@@ -11,8 +12,10 @@ public class UserEntity {
     private String email;
     private String phone;
     private String wechatOpenId;
+    private String payPasswordHash;
     private String avatarUrl;
     private Integer creditScore;
+    private BigDecimal balanceAmount;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     private Integer deleted;
@@ -30,10 +33,14 @@ public class UserEntity {
     public void setPhone(String phone) { this.phone = phone; }
     public String getWechatOpenId() { return wechatOpenId; }
     public void setWechatOpenId(String wechatOpenId) { this.wechatOpenId = wechatOpenId; }
+    public String getPayPasswordHash() { return payPasswordHash; }
+    public void setPayPasswordHash(String payPasswordHash) { this.payPasswordHash = payPasswordHash; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public Integer getCreditScore() { return creditScore; }
     public void setCreditScore(Integer creditScore) { this.creditScore = creditScore; }
+    public BigDecimal getBalanceAmount() { return balanceAmount; }
+    public void setBalanceAmount(BigDecimal balanceAmount) { this.balanceAmount = balanceAmount; }
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public LocalDateTime getUpdateTime() { return updateTime; }

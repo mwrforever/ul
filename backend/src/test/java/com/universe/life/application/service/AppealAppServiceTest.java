@@ -1,6 +1,8 @@
 package com.universe.life.application.service;
 
 import com.universe.life.domain.enums.AppealStatus;
+import com.universe.life.domain.enums.OrderStatus;
+import com.universe.life.interfaces.rest.dto.AppealMediationDTO;
 import com.universe.life.interfaces.rest.dto.AppealProcessDTO;
 import com.universe.life.interfaces.rest.dto.AppealSubmitDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
@@ -73,8 +75,17 @@ class AppealAppServiceTest {
         AppealProcessDTO appealProcessDTO = new AppealProcessDTO();
         appealProcessDTO.setProcessResult("SUPPORT");
         appealProcessDTO.setProcessNote("platform accepted appeal");
+        appealProcessDTO.setStaffUserId(9001L);
         var processed = appealAppService.processAppeal(appealId, appealProcessDTO);
-        Assertions.assertEquals(AppealStatus.COMPLETED, processed.getStatus());
-        Assertions.assertEquals("SUPPORT", processed.getProcessResult());
+        Assertions.assertEquals(AppealStatus.PROCESSING, processed.getStatus());
+        Assertions.assertEquals(OrderStatus.DISPUTING, tradeAppService.queryOrderDetail(orderId).getStatus());
+
+        AppealMediationDTO mediationDTO = new AppealMediationDTO();
+        mediationDTO.setStaffUserId(9001L);
+        mediationDTO.setActualPaidAmount(new BigDecimal("60.00"));
+        mediationDTO.setProcessNote("final mediation");
+        var finalAppeal = appealAppService.mediateAppeal(appealId, mediationDTO);
+        Assertions.assertEquals(AppealStatus.COMPLETED, finalAppeal.getStatus());
+        Assertions.assertEquals("MEDIATED", finalAppeal.getProcessResult());
     }
 }

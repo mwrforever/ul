@@ -3,6 +3,7 @@ package com.universe.life.application.service;
 import com.universe.life.interfaces.rest.dto.AppealSubmitDTO;
 import com.universe.life.interfaces.rest.dto.NotificationCreateDTO;
 import com.universe.life.interfaces.rest.dto.PayDTO;
+import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import com.universe.life.interfaces.rest.dto.UserRegisterDTO;
 import java.math.BigDecimal;
@@ -67,6 +68,18 @@ class StatsAppServiceTest {
         taskAppService.applyTask(taskId, workerId);
         Long orderId = tradeAppService.createOrderAfterApply(taskId, workerId);
         tradeAppService.approveOrder(orderId);
+
+        PayDTO depositPayDTO = new PayDTO();
+        depositPayDTO.setUserId(publisherId);
+        depositPayDTO.setOrderId(orderId);
+        depositPayDTO.setPaymentType("ALIPAY");
+        depositPayDTO.setAmount(new BigDecimal("33.00"));
+        Long depositPaymentId = paymentAppService.createPayment(depositPayDTO);
+        PaymentCallbackDTO depositCallbackDTO = new PaymentCallbackDTO();
+        depositCallbackDTO.setPaymentId(depositPaymentId);
+        depositCallbackDTO.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(depositCallbackDTO);
+
         tradeAppService.submitOrder(orderId);
         tradeAppService.confirmOrder(orderId);
 

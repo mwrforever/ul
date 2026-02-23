@@ -5,6 +5,7 @@ import com.universe.life.common.dto.ApiResponseDTO;
 import com.universe.life.domain.entity.PaymentRecordEntity;
 import com.universe.life.interfaces.rest.dto.PayDTO;
 import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
+import com.universe.life.interfaces.rest.dto.PaymentCheckoutResultDTO;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -37,6 +38,12 @@ public class AdminPaymentController {
         return ApiResponseDTO.success(paymentAppService.createPayment(payDTO));
     }
 
+    @PostMapping("/checkout")
+    @PreAuthorize("@pms.hasPermission('ORDER_MANAGE')")
+    public ApiResponseDTO<PaymentCheckoutResultDTO> createPaymentCheckout(@Valid @RequestBody PayDTO payDTO) {
+        return ApiResponseDTO.success(paymentAppService.createPaymentCheckout(payDTO));
+    }
+
     @PostMapping("/callback")
     @PreAuthorize("@pms.hasPermission('ORDER_MANAGE')")
     public ApiResponseDTO<PaymentRecordEntity> paymentCallback(@Valid @RequestBody PaymentCallbackDTO paymentCallbackDTO) {
@@ -45,30 +52,40 @@ public class AdminPaymentController {
 
     @GetMapping
     @PreAuthorize("@pms.hasPermission('ORDER_MANAGE')")
-    public ApiResponseDTO<List<PaymentRecordEntity>> queryPaymentList(@RequestParam Long userId) {
-        return ApiResponseDTO.success(paymentAppService.queryPaymentList(userId));
+    public ApiResponseDTO<List<PaymentRecordEntity>> queryPaymentList(
+            @RequestParam Long userId,
+            @RequestParam(required = false) Long orderId) {
+        return ApiResponseDTO.success(paymentAppService.queryPaymentList(userId, orderId));
     }
 
     @GetMapping("/flows")
     @PreAuthorize("@pms.hasPermission('ORDER_MANAGE')")
     public ApiResponseDTO<List<PaymentRecordEntity>> queryFlowList(
             @RequestParam Long userId,
+            @RequestParam(required = false) Long orderId,
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-        return ApiResponseDTO.success(paymentAppService.queryFundFlowList(userId, bizType, status, startDate, endDate));
+        return ApiResponseDTO.success(paymentAppService.queryFundFlowList(
+                userId,
+                orderId,
+                bizType,
+                status,
+                startDate,
+                endDate));
     }
 
     @GetMapping(value = "/flows/export", produces = "text/csv")
     @PreAuthorize("@pms.hasPermission('ORDER_MANAGE')")
     public ResponseEntity<byte[]> exportFlowList(
             @RequestParam Long userId,
+            @RequestParam(required = false) Long orderId,
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-        String csv = paymentAppService.exportFundFlowCsv(userId, bizType, status, startDate, endDate);
+        String csv = paymentAppService.exportFundFlowCsv(userId, orderId, bizType, status, startDate, endDate);
         byte[] body = csv.getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=fund_flow.csv")

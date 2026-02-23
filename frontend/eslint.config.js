@@ -29,8 +29,12 @@ export default [
       'no-undef': 'off',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: ['**/shared/**', '../../shared/**', '../shared/**', 'shared/**'],
+        },
+      ],
     },
   },
 ];
-
-

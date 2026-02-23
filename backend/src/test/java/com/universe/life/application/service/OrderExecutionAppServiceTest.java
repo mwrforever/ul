@@ -3,6 +3,8 @@ package com.universe.life.application.service;
 import com.universe.life.common.exception.BizException;
 import com.universe.life.interfaces.rest.dto.OrderDeliverDTO;
 import com.universe.life.interfaces.rest.dto.OrderProgressSubmitDTO;
+import com.universe.life.interfaces.rest.dto.PayDTO;
+import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import com.universe.life.interfaces.rest.dto.UserRegisterDTO;
 import java.math.BigDecimal;
@@ -21,6 +23,8 @@ class OrderExecutionAppServiceTest {
     private TaskAppService taskAppService;
     @Autowired
     private TradeAppService tradeAppService;
+    @Autowired
+    private PaymentAppService paymentAppService;
 
     @Test
     void progressAndDeliveryShouldWork() {
@@ -53,6 +57,7 @@ class OrderExecutionAppServiceTest {
 
         Long orderId = tradeAppService.createOrderAfterApply(taskId, workerId);
         tradeAppService.approveOrder(orderId);
+        payDeposit(orderId);
 
         OrderProgressSubmitDTO progressSubmitDTO = new OrderProgressSubmitDTO();
         progressSubmitDTO.setWorkerUserId(workerId);
@@ -102,6 +107,7 @@ class OrderExecutionAppServiceTest {
 
         Long orderId = tradeAppService.createOrderAfterApply(taskId, workerId);
         tradeAppService.approveOrder(orderId);
+        payDeposit(orderId);
 
         OrderProgressSubmitDTO progressSubmitDTO = new OrderProgressSubmitDTO();
         progressSubmitDTO.setWorkerUserId(999999L);
@@ -109,5 +115,19 @@ class OrderExecutionAppServiceTest {
         BizException exception = Assertions.assertThrows(
                 BizException.class, () -> tradeAppService.submitProgress(orderId, progressSubmitDTO));
         Assertions.assertEquals(403, exception.getCode());
+    }
+
+    private void payDeposit(Long orderId) {
+        var order = tradeAppService.queryOrderDetail(orderId);
+        PayDTO payDTO = new PayDTO();
+        payDTO.setUserId(order.getPublisherUserId());
+        payDTO.setOrderId(orderId);
+        payDTO.setPaymentType("ALIPAY");
+        payDTO.setAmount(order.getAmount().multiply(new BigDecimal("0.5")));
+        Long paymentId = paymentAppService.createPayment(payDTO);
+        PaymentCallbackDTO callbackDTO = new PaymentCallbackDTO();
+        callbackDTO.setPaymentId(paymentId);
+        callbackDTO.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(callbackDTO);
     }
 }

@@ -26,8 +26,9 @@ import { useSelector } from 'react-redux';
 import { apiGet, apiPost, apiPostForm, apiPut } from '../services/http';
 import type { TRootState } from '../store';
 import type { IAvatarUploadResult, IUserDetail, IUserTradeHistoryItem } from '../types/api';
+import { paymentStatusColor, paymentStatusLabel } from '../utils/statusLabel';
 
-const API_BASE_URL = 'http://localhost:8080';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? window.location.origin;
 const AVATAR_HISTORY_LIMIT = 6;
 
 const paymentColumns: ColumnsType<IUserTradeHistoryItem> = [
@@ -40,7 +41,7 @@ const paymentColumns: ColumnsType<IUserTradeHistoryItem> = [
     dataIndex: 'status',
     key: 'status',
     width: 120,
-    render: (value: string) => <Tag color={value === 'SUCCESS' ? 'green' : 'processing'}>{value}</Tag>,
+    render: (value: string) => <Tag color={paymentStatusColor(value)}>{paymentStatusLabel(value)}</Tag>,
   },
   { title: '时间', dataIndex: 'createTime', key: 'createTime' },
 ];

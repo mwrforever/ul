@@ -52,6 +52,38 @@ public class OrderRepositoryMysqlImpl implements OrderRepository {
     }
 
     @Override
+    public List<OrderEntity> queryByTaskId(Long taskId) {
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
+                .eq(OrderPO::getTaskId, taskId)
+                .orderByDesc(OrderPO::getApplyTime)
+                .orderByDesc(OrderPO::getId);
+        List<OrderPO> orderPOList = orderMapper.selectList(wrapper);
+        List<OrderEntity> result = new ArrayList<>(orderPOList.size());
+        for (OrderPO orderPO : orderPOList) {
+            result.add(toOrderEntity(orderPO));
+        }
+        return result;
+    }
+
+    @Override
+    public List<OrderEntity> queryByTaskIdAndStatus(Long taskId, OrderStatus status) {
+        if (status == null) {
+            return queryByTaskId(taskId);
+        }
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
+                .eq(OrderPO::getTaskId, taskId)
+                .eq(OrderPO::getStatus, status.ordinal())
+                .orderByDesc(OrderPO::getApplyTime)
+                .orderByDesc(OrderPO::getId);
+        List<OrderPO> orderPOList = orderMapper.selectList(wrapper);
+        List<OrderEntity> result = new ArrayList<>(orderPOList.size());
+        for (OrderPO orderPO : orderPOList) {
+            result.add(toOrderEntity(orderPO));
+        }
+        return result;
+    }
+
+    @Override
     public List<OrderEntity> queryAll() {
         List<OrderPO> orderPOList = orderMapper.selectList(new LambdaQueryWrapper<OrderPO>());
         List<OrderEntity> result = new ArrayList<>(orderPOList.size());

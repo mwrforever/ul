@@ -1,6 +1,7 @@
 package com.universe.life.domain.entity;
 
 import com.universe.life.domain.enums.AppealStatus;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
@@ -13,6 +14,9 @@ public class AppealEntity {
     private String reason;
     private String evidenceUrls;
     private AppealStatus status;
+    private Long assignedStaffUserId;
+    private BigDecimal requirementAmount;
+    private BigDecimal actualPaidAmount;
     private String processResult;
     private String processNote;
     private LocalDateTime createTime;
@@ -34,6 +38,12 @@ public class AppealEntity {
     public void setEvidenceUrls(String evidenceUrls) { this.evidenceUrls = evidenceUrls; }
     public AppealStatus getStatus() { return status; }
     public void setStatus(AppealStatus status) { this.status = status; }
+    public Long getAssignedStaffUserId() { return assignedStaffUserId; }
+    public void setAssignedStaffUserId(Long assignedStaffUserId) { this.assignedStaffUserId = assignedStaffUserId; }
+    public BigDecimal getRequirementAmount() { return requirementAmount; }
+    public void setRequirementAmount(BigDecimal requirementAmount) { this.requirementAmount = requirementAmount; }
+    public BigDecimal getActualPaidAmount() { return actualPaidAmount; }
+    public void setActualPaidAmount(BigDecimal actualPaidAmount) { this.actualPaidAmount = actualPaidAmount; }
     public String getProcessResult() { return processResult; }
     public void setProcessResult(String processResult) { this.processResult = processResult; }
     public String getProcessNote() { return processNote; }

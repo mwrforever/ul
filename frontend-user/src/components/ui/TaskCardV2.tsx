@@ -1,5 +1,6 @@
 import { Button, Space, Tag, Typography } from 'antd';
 import type { ITask } from '../../types';
+import { taskStatusLabel } from '../../utils/taskStatus';
 
 interface ITaskCardV2Props {
   task: ITask;
@@ -19,14 +20,14 @@ const TaskCardV2 = ({
       <Space wrap size={8}>
         <Typography.Text strong>{task.title}</Typography.Text>
         <Tag color="blue">{task.category}</Tag>
-        <Tag>{task.status}</Tag>
-        <Tag color="gold">￥{task.rewardAmount}</Tag>
+        <Tag>{taskStatusLabel(task.status)}</Tag>
+        <Tag color="gold">¥{task.rewardAmount}</Tag>
       </Space>
       <Typography.Paragraph className="task-card-v2-desc" type="secondary">
         {task.description}
       </Typography.Paragraph>
       <Space wrap size={8}>
-        <Typography.Text type="secondary">截止 {task.deadline}</Typography.Text>
+        <Typography.Text type="secondary">截止时间 {task.deadline}</Typography.Text>
       </Space>
       <Space wrap>
         <Button onClick={() => onViewDetail(task.id)}>查看详情</Button>

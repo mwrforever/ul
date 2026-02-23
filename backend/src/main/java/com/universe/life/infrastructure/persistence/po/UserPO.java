@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @TableName("universe_life_user_account")
@@ -17,8 +18,10 @@ public class UserPO {
     private String email;
     private String phone;
     private String wechatOpenId;
+    private String payPasswordHash;
     private String avatarUrl;
     private Integer creditScore;
+    private BigDecimal balanceAmount;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     @TableLogic
@@ -38,10 +41,14 @@ public class UserPO {
     public void setPhone(String phone) { this.phone = phone; }
     public String getWechatOpenId() { return wechatOpenId; }
     public void setWechatOpenId(String wechatOpenId) { this.wechatOpenId = wechatOpenId; }
+    public String getPayPasswordHash() { return payPasswordHash; }
+    public void setPayPasswordHash(String payPasswordHash) { this.payPasswordHash = payPasswordHash; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public Integer getCreditScore() { return creditScore; }
     public void setCreditScore(Integer creditScore) { this.creditScore = creditScore; }
+    public BigDecimal getBalanceAmount() { return balanceAmount; }
+    public void setBalanceAmount(BigDecimal balanceAmount) { this.balanceAmount = balanceAmount; }
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public LocalDateTime getUpdateTime() { return updateTime; }

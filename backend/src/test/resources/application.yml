@@ -12,10 +12,18 @@ spring:
       port: 6379
       password: 1010520mao
       database: 1
+  mail:
+    host: localhost
+    port: 25
+    username: test@example.com
+    password: test-password
 
 universe:
   repository:
     mode: memory
+  trade:
+    wait-pay-timeout:
+      enabled: false
   security:
     jwt:
       secret: "j8Dq4xR7nK2pV5mT9wY1bC6zF3hJ0sL4Q8uE2rN7tA5kM9pX"
@@ -26,3 +34,6 @@ universe:
     secret-key: "cos_skey_demo_test"
     bucket: "universe-life-demo-1300000000"
     region: "ap-guangzhou"
+  payment:
+    wechat:
+      enabled: false

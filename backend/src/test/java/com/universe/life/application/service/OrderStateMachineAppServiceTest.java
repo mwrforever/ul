@@ -2,6 +2,8 @@ package com.universe.life.application.service;
 
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import com.universe.life.interfaces.rest.dto.UserRegisterDTO;
+import com.universe.life.interfaces.rest.dto.PayDTO;
+import com.universe.life.interfaces.rest.dto.PaymentCallbackDTO;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Assertions;
@@ -18,6 +20,8 @@ class OrderStateMachineAppServiceTest {
     private TaskAppService taskAppService;
     @Autowired
     private TradeAppService tradeAppService;
+    @Autowired
+    private PaymentAppService paymentAppService;
 
     @Test
     void rejectAndCancelBranchShouldWork() {
@@ -27,7 +31,7 @@ class OrderStateMachineAppServiceTest {
 
         Long orderId2 = createOrder();
         var approved = tradeAppService.approveOrder(orderId2);
-        Assertions.assertEquals("IN_PROGRESS", approved.getStatus().name());
+        Assertions.assertEquals("WAIT_PAY", approved.getStatus().name());
         var canceled = tradeAppService.cancelOrder(orderId2);
         Assertions.assertEquals("CANCELED", canceled.getStatus().name());
     }
@@ -36,6 +40,7 @@ class OrderStateMachineAppServiceTest {
     void disputeBackAndAbandonBranchShouldWork() {
         Long orderId = createOrder();
         tradeAppService.approveOrder(orderId);
+        payDeposit(orderId);
         tradeAppService.submitOrder(orderId);
         var disputing = tradeAppService.enterDisputing(orderId);
         Assertions.assertEquals("DISPUTING", disputing.getStatus().name());
@@ -44,6 +49,7 @@ class OrderStateMachineAppServiceTest {
 
         Long orderId2 = createOrder();
         tradeAppService.approveOrder(orderId2);
+        payDeposit(orderId2);
         tradeAppService.submitOrder(orderId2);
         var backed = tradeAppService.backToInProgress(orderId2);
         Assertions.assertEquals("IN_PROGRESS", backed.getStatus().name());
@@ -79,5 +85,19 @@ class OrderStateMachineAppServiceTest {
         taskAppService.markTaskRecruiting(taskId);
         taskAppService.applyTask(taskId, workerId);
         return tradeAppService.createOrderAfterApply(taskId, workerId);
+    }
+
+    private void payDeposit(Long orderId) {
+        var order = tradeAppService.queryOrderDetail(orderId);
+        PayDTO payDTO = new PayDTO();
+        payDTO.setUserId(order.getPublisherUserId());
+        payDTO.setOrderId(orderId);
+        payDTO.setPaymentType("ALIPAY");
+        payDTO.setAmount(order.getAmount().multiply(new BigDecimal("0.5")));
+        Long paymentId = paymentAppService.createPayment(payDTO);
+        PaymentCallbackDTO callbackDTO = new PaymentCallbackDTO();
+        callbackDTO.setPaymentId(paymentId);
+        callbackDTO.setPaymentStatus("SUCCESS");
+        paymentAppService.handlePaymentCallback(callbackDTO);
     }
 }

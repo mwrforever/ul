@@ -1,8 +1,10 @@
 package com.universe.life.application.service;
 
 import com.universe.life.common.exception.BizException;
+import com.universe.life.common.exception.ErrorMessageConstants;
 import com.universe.life.domain.entity.TaskEntity;
 import com.universe.life.domain.enums.TaskStatus;
+import com.universe.life.domain.repository.OrderRepository;
 import com.universe.life.domain.repository.TaskRepository;
 import com.universe.life.interfaces.rest.dto.TaskPublishDTO;
 import java.math.BigDecimal;
@@ -16,9 +18,11 @@ import org.springframework.stereotype.Service;
 public class TaskAppService {
 
     private final TaskRepository taskRepository;
+    private final OrderRepository orderRepository;
 
-    public TaskAppService(TaskRepository taskRepository) {
+    public TaskAppService(TaskRepository taskRepository, OrderRepository orderRepository) {
         this.taskRepository = taskRepository;
+        this.orderRepository = orderRepository;
     }
 
     public Long publishTask(TaskPublishDTO taskPublishDTO) {
@@ -41,37 +45,61 @@ public class TaskAppService {
     }
 
     public TaskEntity approveTask(Long taskId) {
-        TaskEntity taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, "task not found"));
-        taskEntity.setStatus(TaskStatus.WAIT_PAY);
-        taskEntity.setUpdateTime(LocalDateTime.now());
-        return taskRepository.saveTask(taskEntity);
-    }
-
-    public TaskEntity markTaskRecruiting(Long taskId) {
-        TaskEntity taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, "task not found"));
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
         taskEntity.setStatus(TaskStatus.RECRUITING);
         taskEntity.setUpdateTime(LocalDateTime.now());
         return taskRepository.saveTask(taskEntity);
     }
 
+    public TaskEntity rejectTask(Long taskId) {
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
+        taskEntity.setStatus(TaskStatus.REJECTED);
+        taskEntity.setUpdateTime(LocalDateTime.now());
+        return taskRepository.saveTask(taskEntity);
+    }
+
+    public TaskEntity markTaskRecruiting(Long taskId) {
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
+        taskEntity.setStatus(TaskStatus.RECRUITING);
+        taskEntity.setUpdateTime(LocalDateTime.now());
+        return taskRepository.saveTask(taskEntity);
+    }
+
+    public TaskEntity cancelTaskByPublisher(Long taskId, Long publisherUserId) {
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
+        if (!publisherUserId.equals(taskEntity.getPublisherUserId())) {
+            throw new BizException(403, ErrorMessageConstants.ORDER_PERMISSION_DENIED);
+        }
+        if (taskEntity.getStatus() != TaskStatus.RECRUITING) {
+            throw new BizException(400, "task status invalid for cancel");
+        }
+        boolean hasAnyApply = !orderRepository.queryByTaskId(taskId).isEmpty();
+        if (hasAnyApply || (taskEntity.getCurrentApplyCount() != null && taskEntity.getCurrentApplyCount() > 0)) {
+            throw new BizException(400, "task cannot cancel after apply");
+        }
+        taskEntity.setStatus(TaskStatus.CANCELED);
+        taskEntity.setUpdateTime(LocalDateTime.now());
+        return taskRepository.saveTask(taskEntity);
+    }
+
     public TaskEntity applyTask(Long taskId, Long workerUserId) {
-        TaskEntity taskEntity = taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, "task not found"));
+        TaskEntity taskEntity = taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
+        if (workerUserId != null && workerUserId.equals(taskEntity.getPublisherUserId())) {
+            throw new BizException(400, "cannot apply own task");
+        }
         synchronized (taskEntity) {
             if (taskEntity.getDeadline().isBefore(LocalDateTime.now())) {
-                throw new BizException(400, "task already expired");
-            }
-            if (taskEntity.getCurrentApplyCount() >= taskEntity.getMaxApplyCount()) {
-                throw new BizException(400, "task full");
+                throw new BizException(400, ErrorMessageConstants.TASK_ALREADY_EXPIRED);
             }
             if (TaskStatus.RECRUITING != taskEntity.getStatus()) {
-                throw new BizException(400, "task is not open for apply");
+                throw new BizException(400, ErrorMessageConstants.TASK_NOT_OPEN_FOR_APPLY);
             }
-            taskEntity.setCurrentApplyCount(taskEntity.getCurrentApplyCount() + 1);
             taskEntity.setUpdateTime(LocalDateTime.now());
-            taskEntity.setVersion(taskEntity.getVersion() + 1);
-            if (taskEntity.getCurrentApplyCount() > 0) {
-                taskEntity.setStatus(TaskStatus.IN_PROGRESS);
-            }
             taskRepository.saveTask(taskEntity);
         }
         return taskEntity;
@@ -82,7 +110,8 @@ public class TaskAppService {
     }
 
     public TaskEntity queryTaskDetail(Long taskId) {
-        return taskRepository.findById(taskId).orElseThrow(() -> new BizException(404, "task not found"));
+        return taskRepository.findById(taskId)
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
     }
 
     public List<TaskEntity> searchTaskList(String category, String keyword, String sortBy) {

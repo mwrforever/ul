@@ -69,7 +69,7 @@ public class WechatOAuthService {
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                throw new BizException(502, "wechat oauth request failed");
+                throw new BizException(502, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_OAUTH_REQUEST_FAILED);
             }
             JsonNode rootNode = objectMapper.readTree(response.body());
             String openId = rootNode.path("openid").asText(null);
@@ -78,19 +78,19 @@ public class WechatOAuthService {
                 String errorMessage = rootNode.path("errmsg").asText("");
                 throw new BizException(
                         400,
-                        "wechat oauth invalid: " + errorCode + " " + errorMessage);
+                        com.universe.life.common.exception.ErrorMessageConstants.WECHAT_OAUTH_REQUEST_FAILED);
             }
             return openId;
         } catch (BizException bizException) {
             throw bizException;
         } catch (Exception exception) {
-            throw new BizException(502, "wechat oauth request failed");
+            throw new BizException(502, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_OAUTH_REQUEST_FAILED);
         }
     }
 
     public boolean verifyCallbackSignature(String signature, String timestamp, String nonce) {
         if (callbackToken == null || callbackToken.isBlank()) {
-            throw new BizException(500, "wechat callback token not configured");
+            throw new BizException(500, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_CALLBACK_TOKEN_NOT_CONFIGURED);
         }
         List<String> parts = new ArrayList<>(3);
         parts.add(callbackToken);
@@ -103,7 +103,7 @@ public class WechatOAuthService {
 
     private void ensureOauthConfigured() {
         if (appId == null || appId.isBlank() || appSecret == null || appSecret.isBlank()) {
-            throw new BizException(500, "wechat oauth not configured");
+            throw new BizException(500, com.universe.life.common.exception.ErrorMessageConstants.WECHAT_OAUTH_NOT_CONFIGURED);
         }
     }
 
@@ -117,7 +117,8 @@ public class WechatOAuthService {
             }
             return builder.toString();
         } catch (Exception exception) {
-            throw new BizException(500, "sha1 unavailable");
+            throw new BizException(500, com.universe.life.common.exception.ErrorMessageConstants.SHA1_UNAVAILABLE);
         }
     }
 }
+

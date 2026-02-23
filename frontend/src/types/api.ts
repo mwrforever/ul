@@ -4,6 +4,13 @@ export interface IApiResponse<T> {
   data: T;
 }
 
+export interface IPageResult<T> {
+  pageNo: number;
+  pageSize: number;
+  total: number;
+  records: T[];
+}
+
 export interface IUserToken {
   accessToken: string;
   refreshToken: string;
@@ -34,6 +41,16 @@ export interface IUserDetail {
   tradeHistory: IUserTradeHistoryItem[];
 }
 
+export interface IAdminUserListItem {
+  userId: number;
+  username: string;
+  email: string | null;
+  phone: string | null;
+  creditScore: number;
+  createTime: string;
+  updateTime: string;
+}
+
 export interface ITask {
   id: number;
   publisherUserId: number;
@@ -46,6 +63,8 @@ export interface ITask {
   maxApplyCount: number;
   currentApplyCount: number;
   status: string;
+  createTime?: string;
+  updateTime?: string;
 }
 
 export interface IOrder {
@@ -69,6 +88,9 @@ export interface IAppeal {
   reason: string;
   evidenceUrls: string | null;
   status: string;
+  assignedStaffUserId: number | null;
+  requirementAmount: string | null;
+  actualPaidAmount: string | null;
   processResult: string | null;
   processNote: string | null;
   createTime: string;
@@ -77,10 +99,17 @@ export interface IAppeal {
 export interface INotification {
   id: number;
   userId: number;
+  targetType?: string;
+  targetId?: number | null;
+  clientType?: string;
   title: string;
   content: string;
+  popupFlag?: number;
+  expireTime?: string | null;
   readFlag: number;
   readTime: string | null;
+  dismissedFlag?: number;
+  dismissedTime?: string | null;
   createTime: string;
 }
 
@@ -133,6 +162,15 @@ export interface IPaymentRecord {
   createTime: string;
 }
 
+export interface IPaymentCheckoutResult {
+  paymentId: number;
+  paymentStatus: string;
+  channelType: string;
+  channelOrderNo: string;
+  channelPayUrl: string;
+  channelRawResponse: string;
+}
+
 export interface IOrderExecution {
   id: number;
   orderId: number;
@@ -161,4 +199,13 @@ export interface IChatMessage {
   content: string;
   seq: number;
   createTime: string;
+}
+
+export interface IChatFileUploadResult {
+  fileUrl: string;
+  fileName: string;
+  originalFileName: string;
+  fileSize: number;
+  contentType: string;
+  uploadTime: string;
 }

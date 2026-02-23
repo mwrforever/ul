@@ -1,31 +1,169 @@
-﻿import { Button, Form, Input } from 'antd';
+﻿import { memo, useRef, useState } from 'react';
+import { Button, Input, Space, Tag, Typography } from 'antd';
+import { InboxOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons';
 
-export interface IMessageComposerValues {
-  sessionId: string;
-  content: string;
+export interface IMessageAttachment {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  fileUrl: string;
 }
 
 interface IMessageComposerProps {
-  loading: boolean;
-  defaultSessionId: string;
-  onSessionIdChange?: (sessionId: string) => void;
-  onSubmit: (values: IMessageComposerValues) => void;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  onPickFiles: (files: File[]) => void;
+  attachments: IMessageAttachment[];
+  onRemoveAttachment: (id: string) => void;
+  uploading?: boolean;
+  loading?: boolean;
+  disabled?: boolean;
+  maxLength?: number;
 }
 
-const MessageComposer = ({ loading, defaultSessionId, onSessionIdChange, onSubmit }: IMessageComposerProps) => (
-  <Form
-    layout="vertical"
-    onFinish={onSubmit}
-    initialValues={{ sessionId: defaultSessionId }}
-  >
-    <Form.Item name="sessionId" label="会话 ID" rules={[{ required: true, message: '请输入会话 ID' }]}>
-      <Input placeholder="例如：task_2001" onChange={(event) => onSessionIdChange?.(event.target.value)} />
-    </Form.Item>
-    <Form.Item name="content" label="消息内容" rules={[{ required: true, message: '请输入消息内容' }]}>
-      <Input.TextArea rows={3} placeholder="输入要发送的文本内容" />
-    </Form.Item>
-    <Button type="primary" htmlType="submit" loading={loading}>发送消息</Button>
-  </Form>
-);
+const formatFileSize = (size: number): string => {
+  if (size < 1024) {
+    return `${size}B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)}KB`;
+  }
+  return `${(size / (1024 * 1024)).toFixed(1)}MB`;
+};
 
-export default MessageComposer;
+const MessageComposer = ({
+  value,
+  onChange,
+  onSubmit,
+  onPickFiles,
+  attachments,
+  onRemoveAttachment,
+  uploading = false,
+  loading = false,
+  disabled = false,
+  maxLength = 500,
+}: IMessageComposerProps) => {
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const trimmedValue = value.trim();
+  const canSend = !disabled && !loading && !uploading && (trimmedValue.length > 0 || attachments.length > 0);
+
+  const pickFiles = (files: FileList | null) => {
+    if (!files || files.length === 0 || disabled) {
+      return;
+    }
+    onPickFiles(Array.from(files));
+  };
+
+  return (
+    <div
+      className={`message-composer-shell ${dragging ? 'dragging' : ''}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!disabled) {
+          setDragging(true);
+        }
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        pickFiles(event.dataTransfer.files);
+      }}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        multiple
+        onChange={(event) => {
+          pickFiles(event.target.files);
+          event.currentTarget.value = '';
+        }}
+      />
+
+      <div className="message-composer-field-wrap">
+        <Input.TextArea
+          className="message-composer-field"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoSize={{ minRows: 2, maxRows: 5 }}
+          maxLength={maxLength}
+          placeholder="输入消息，支持拖拽/粘贴/选择附件（单文件<=100MB）"
+          disabled={disabled}
+          onPaste={(event) => {
+            if (disabled) {
+              return;
+            }
+            if (event.clipboardData.files && event.clipboardData.files.length > 0) {
+              pickFiles(event.clipboardData.files);
+            }
+          }}
+          onPressEnter={(event) => {
+            if (event.shiftKey) {
+              return;
+            }
+            event.preventDefault();
+            if (canSend) {
+              onSubmit();
+            }
+          }}
+        />
+      </div>
+
+      {attachments.length > 0 ? (
+        <div className="message-composer-attachment-list">
+          {attachments.map((item) => (
+            <Tag
+              key={item.id}
+              className="message-composer-attachment-tag"
+              closable
+              onClose={(event) => {
+                event.preventDefault();
+                onRemoveAttachment(item.id);
+              }}
+            >
+              {item.fileName} ({formatFileSize(item.fileSize)})
+            </Tag>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="message-composer-footer">
+        <Space size={10}>
+          <Button
+            icon={<PaperClipOutlined />}
+            className="message-composer-attach-btn"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={disabled || uploading}
+          >
+            选择附件
+          </Button>
+          <Typography.Text type="secondary" className="message-composer-hint">
+            <InboxOutlined /> 拖拽/粘贴/点击选择
+          </Typography.Text>
+        </Space>
+
+        <Space>
+          <Typography.Text type="secondary" className="message-composer-hint">
+            {uploading ? '上传中...' : `${trimmedValue.length} / ${maxLength}`}
+          </Typography.Text>
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            className="message-composer-send-btn"
+            onClick={onSubmit}
+            loading={loading}
+            disabled={!canSend}
+          >
+            发送
+          </Button>
+        </Space>
+      </div>
+    </div>
+  );
+};
+
+export default memo(MessageComposer);

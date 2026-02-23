@@ -4,6 +4,7 @@ import com.universe.life.application.service.FileAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
 import com.universe.life.interfaces.rest.support.LegacyApiDeprecationSupport;
 import com.universe.life.interfaces.rest.dto.AvatarUploadResultDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileUploadResultDTO;
 import com.universe.life.interfaces.rest.dto.FileDownloadUrlDTO;
 import com.universe.life.interfaces.rest.dto.FileUploadPolicyDTO;
 import com.universe.life.interfaces.rest.dto.FileUploadPolicyRequestDTO;
@@ -58,6 +59,19 @@ public class FileController {
     public ResponseEntity<Resource> getAvatar(@PathVariable String fileName) {
         Resource resource = fileAppService.loadAvatar(fileName);
         MediaType mediaType = fileAppService.resolveMediaType(fileName);
+        return ResponseEntity.ok().contentType(mediaType).body(resource);
+    }
+
+    @PostMapping("/chat/upload")
+    public ApiResponseDTO<ChatFileUploadResultDTO> uploadChatFile(@RequestParam("file") MultipartFile file) {
+        return ApiResponseDTO.success(fileAppService.uploadChatFile(file));
+    }
+
+    @GetMapping("/chat/public/{fileName}")
+    @ResponseBody
+    public ResponseEntity<Resource> getChatFile(@PathVariable String fileName) {
+        Resource resource = fileAppService.loadChatFile(fileName);
+        MediaType mediaType = fileAppService.resolveDownloadMediaType(resource, fileName);
         return ResponseEntity.ok().contentType(mediaType).body(resource);
     }
 }

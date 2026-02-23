@@ -1,6 +1,7 @@
 package com.universe.life.infrastructure.repository;
 
 import com.universe.life.domain.entity.OrderEntity;
+import com.universe.life.domain.enums.OrderStatus;
 import com.universe.life.domain.repository.OrderRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +38,28 @@ public class OrderRepositoryImpl implements OrderRepository {
         List<OrderEntity> result = new ArrayList<>();
         for (OrderEntity orderEntity : orderStore.values()) {
             if (userId.equals(orderEntity.getPublisherUserId()) || userId.equals(orderEntity.getWorkerUserId())) {
+                result.add(orderEntity);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public List<OrderEntity> queryByTaskId(Long taskId) {
+        List<OrderEntity> result = new ArrayList<>();
+        for (OrderEntity orderEntity : orderStore.values()) {
+            if (taskId.equals(orderEntity.getTaskId())) {
+                result.add(orderEntity);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public List<OrderEntity> queryByTaskIdAndStatus(Long taskId, OrderStatus status) {
+        List<OrderEntity> result = new ArrayList<>();
+        for (OrderEntity orderEntity : orderStore.values()) {
+            if (taskId.equals(orderEntity.getTaskId()) && status == orderEntity.getStatus()) {
                 result.add(orderEntity);
             }
         }

@@ -1,4 +1,4 @@
-# Admin API Contract (`/api/admin/**`)
+﻿# Admin API Contract (`/api/admin/**`)
 
 ## Dashboard
 - `GET /api/admin/dashboard/user?userId=...`
@@ -16,6 +16,7 @@
 
 ## Payments
 - `POST /api/admin/payments`
+- `POST /api/admin/payments/checkout`
 - `POST /api/admin/payments/callback`
 - `GET /api/admin/payments?userId=...`
 - `GET /api/admin/payments/flows?userId=...`
@@ -24,7 +25,9 @@
 
 ## Appeals
 - `GET /api/admin/appeals`
-- `POST /api/admin/appeals/{appealId}/process`
+- `POST /api/admin/appeals/{appealId}/process` (accept/reject, requires `staffUserId`)
+- `POST /api/admin/appeals/{appealId}/mediate` (submit `actualPaidAmountFen`, settle by actual paid amount)
+- `POST /api/admin/appeals/{appealId}/transfer` (transfer by staff user id)
 - Permission: `APPEAL_PROCESS`
 
 ## Users
