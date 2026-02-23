@@ -112,7 +112,7 @@ public class AppealAppService {
         appealEntity.setUpdateTime(now);
         AppealEntity saved = appealRepository.saveAppeal(appealEntity);
 
-        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "Appeal accepted, platform staff will coordinate.");
+        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "您的申诉已受理，接下来由我们一起解决");
         return saved;
     }
 

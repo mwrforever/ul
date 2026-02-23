@@ -178,3 +178,14 @@ export const apiPut = async <T>(url: string, data?: unknown, config?: AxiosReque
   const response = await apiClient.put<IApiResponse<T>>(url, data, config);
   return unwrapResponse(response.data);
 };
+
+export const apiPostForm = async <T>(url: string, data: FormData, config?: AxiosRequestConfig): Promise<T> => {
+  const response = await apiClient.post<IApiResponse<T>>(url, data, {
+    ...config,
+    headers: {
+      ...(config?.headers ?? {}),
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return unwrapResponse(response.data);
+};

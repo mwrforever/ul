@@ -48,6 +48,10 @@ spring:
       mail.smtp.timeout: ${MAIL_TIMEOUT:5000}
       mail.smtp.writetimeout: ${MAIL_WRITE_TIMEOUT:5000}
       mail.debug: true
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 110MB
 
 mybatis-plus:
   configuration:
