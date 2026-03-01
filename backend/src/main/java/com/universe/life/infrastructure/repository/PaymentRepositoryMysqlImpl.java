@@ -8,11 +8,9 @@ import com.universe.life.infrastructure.persistence.po.PaymentRecordPO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class PaymentRepositoryMysqlImpl implements PaymentRepository {
 
     private final PaymentRecordMapper paymentRecordMapper;
@@ -81,3 +79,4 @@ public class PaymentRepositoryMysqlImpl implements PaymentRepository {
         return entity;
     }
 }
+

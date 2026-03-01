@@ -9,3 +9,4 @@ public record UserTokenDTO(
         List<String> roles,
         List<String> permissions) {
 }
+

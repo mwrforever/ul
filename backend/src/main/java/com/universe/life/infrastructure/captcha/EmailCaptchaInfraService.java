@@ -36,3 +36,4 @@ public class EmailCaptchaInfraService {
         stringRedisTemplate.delete(CODE_PREFIX + email);
     }
 }
+

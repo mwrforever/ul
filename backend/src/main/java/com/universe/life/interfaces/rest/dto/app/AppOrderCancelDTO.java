@@ -1,13 +1,9 @@
 package com.universe.life.interfaces.rest.dto.app;
 
+import lombok.Data;
+
+@Data
 public class AppOrderCancelDTO {
     private String payPassword;
-
-    public String getPayPassword() {
-        return payPassword;
-    }
-
-    public void setPayPassword(String payPassword) {
-        this.payPassword = payPassword;
-    }
 }
+

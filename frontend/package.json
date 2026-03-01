@@ -17,6 +17,7 @@
     "antd": "^5.24.1",
     "antd-img-crop": "^4.24.0",
     "axios": "^1.8.1",
+    "cos-js-sdk-v5": "^1.9.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-redux": "^9.2.0",

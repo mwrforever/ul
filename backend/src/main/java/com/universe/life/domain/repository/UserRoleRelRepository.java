@@ -9,3 +9,4 @@ public interface UserRoleRelRepository {
 
     List<UserRoleRelEntity> queryByUserId(Long userId);
 }
+

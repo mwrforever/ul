@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.RolePO;
 
 public interface RoleMapper extends BaseMapper<RolePO> {
 }
+

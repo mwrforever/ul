@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.AppealPO;
 
 public interface AppealMapper extends BaseMapper<AppealPO> {
 }
+

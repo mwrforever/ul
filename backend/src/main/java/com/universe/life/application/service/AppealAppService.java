@@ -2,6 +2,7 @@ package com.universe.life.application.service;
 
 import com.universe.life.common.dto.PageResultDTO;
 import com.universe.life.common.exception.BizException;
+import com.universe.life.common.exception.ErrorMessageConstants;
 import com.universe.life.domain.entity.AppealEntity;
 import com.universe.life.domain.entity.OrderEntity;
 import com.universe.life.domain.entity.PaymentRecordEntity;
@@ -54,13 +55,13 @@ public class AppealAppService {
 
     public Long submitAppeal(AppealSubmitDTO appealSubmitDTO) {
         OrderEntity orderEntity = orderRepository.findById(appealSubmitDTO.getOrderId())
-                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.ORDER_NOT_FOUND));
         Long userId = appealSubmitDTO.getUserId();
         if (!userId.equals(orderEntity.getPublisherUserId()) && !userId.equals(orderEntity.getWorkerUserId())) {
-            throw new BizException(403, com.universe.life.common.exception.ErrorMessageConstants.APPEAL_PERMISSION_DENIED);
+            throw new BizException(403, ErrorMessageConstants.APPEAL_PERMISSION_DENIED);
         }
         if (!USER_APPEAL_ALLOWED_STATUS.contains(orderEntity.getStatus())) {
-            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.ORDER_STATUS_INVALID);
+            throw new BizException(400, ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
         AppealEntity appealEntity = new AppealEntity();
         appealEntity.setOrderId(appealSubmitDTO.getOrderId());
@@ -79,7 +80,7 @@ public class AppealAppService {
     public AppealEntity processAppeal(Long appealId, AppealProcessDTO appealProcessDTO) {
         AppealEntity appealEntity = requireAppeal(appealId);
         if (AppealStatus.WAIT_PROCESSING != appealEntity.getStatus()) {
-            throw new BizException(400, "appeal status does not allow processing");
+            throw new BizException(400, ErrorMessageConstants.APPEAL_STATUS_DOES_NOT_ALLOW_PROCESSING);
         }
         String result = normalizeResult(appealProcessDTO.getProcessResult());
         LocalDateTime now = LocalDateTime.now();
@@ -94,7 +95,7 @@ public class AppealAppService {
         }
 
         if (!"SUPPORT".equals(result) && !"ACCEPT".equals(result)) {
-            throw new BizException(400, "unsupported processResult");
+            throw new BizException(400, ErrorMessageConstants.UNSUPPORTED_PROCESS_RESULT);
         }
 
         OrderEntity orderEntity = requireOrder(appealEntity.getOrderId());
@@ -112,18 +113,18 @@ public class AppealAppService {
         appealEntity.setUpdateTime(now);
         AppealEntity saved = appealRepository.saveAppeal(appealEntity);
 
-        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "您的申诉已受理，接下来由我们一起解决");
+        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "\\u7533\\u8bc9\\u5df2\\u8fdb\\u5165\\u5ba2\\u670d\\u534f\\u8c03\\u9636\\u6bb5\\uff0c\\u8bf7\\u5728\\u4f1a\\u8bdd\\u4e2d\\u6c9f\\u901a\\u5904\\u7406\\u3002");
         return saved;
     }
 
     public AppealEntity mediateAppeal(Long appealId, AppealMediationDTO mediationDTO) {
         AppealEntity appealEntity = requireAppeal(appealId);
         if (AppealStatus.PROCESSING != appealEntity.getStatus()) {
-            throw new BizException(400, "appeal not in processing status");
+            throw new BizException(400, ErrorMessageConstants.APPEAL_NOT_IN_PROCESSING_STATUS);
         }
         if (appealEntity.getAssignedStaffUserId() == null
                 || !appealEntity.getAssignedStaffUserId().equals(mediationDTO.getStaffUserId())) {
-            throw new BizException(403, "staff is not assigned to this appeal");
+            throw new BizException(403, ErrorMessageConstants.STAFF_NOT_ASSIGNED_TO_APPEAL);
         }
 
         OrderEntity orderEntity = requireOrder(appealEntity.getOrderId());
@@ -171,20 +172,20 @@ public class AppealAppService {
     public AppealEntity transferAppealStaff(Long appealId, AppealTransferDTO transferDTO) {
         AppealEntity appealEntity = requireAppeal(appealId);
         if (AppealStatus.PROCESSING != appealEntity.getStatus()) {
-            throw new BizException(400, "appeal not in processing status");
+            throw new BizException(400, ErrorMessageConstants.APPEAL_NOT_IN_PROCESSING_STATUS);
         }
         OrderEntity orderEntity = requireOrder(appealEntity.getOrderId());
         appealEntity.setAssignedStaffUserId(transferDTO.getToStaffUserId());
         appealEntity.setUpdateTime(LocalDateTime.now());
         appealEntity.setProcessNote(transferDTO.getTransferNote());
         AppealEntity saved = appealRepository.saveAppeal(appealEntity);
-        createAppealPrivateSessions(saved, orderEntity, transferDTO.getToStaffUserId(), "Appeal service has been transferred.");
+        createAppealPrivateSessions(saved, orderEntity, transferDTO.getToStaffUserId(), "\\u7533\\u8bc9\\u5df2\\u5b8c\\u6210\\u5ba2\\u670d\\u8f6c\\u63a5\\uff0c\\u8bf7\\u4e0e\\u65b0\\u5ba2\\u670d\\u7ee7\\u7eed\\u6c9f\\u901a\\u3002");
         return saved;
     }
 
     public List<AppealEntity> queryAppealList(Long userId, Long orderId) {
         if (userId == null && orderId == null) {
-            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.USER_ID_OR_ORDER_ID_REQUIRED);
+            throw new BizException(400, ErrorMessageConstants.USER_ID_OR_ORDER_ID_REQUIRED);
         }
         List<AppealEntity> source = orderId == null
                 ? appealRepository.queryByApplicantUserId(userId)
@@ -208,13 +209,13 @@ public class AppealAppService {
     private BigDecimal resolveActualPaidAmount(AppealMediationDTO mediationDTO) {
         if (mediationDTO.getActualPaidAmountFen() != null) {
             if (mediationDTO.getActualPaidAmountFen() < 0) {
-                throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AMOUNT_INVALID);
+                throw new BizException(400, ErrorMessageConstants.AMOUNT_INVALID);
             }
             return BigDecimal.valueOf(mediationDTO.getActualPaidAmountFen())
                     .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
         }
         if (mediationDTO.getActualPaidAmount() == null || mediationDTO.getActualPaidAmount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.AMOUNT_INVALID);
+            throw new BizException(400, ErrorMessageConstants.AMOUNT_INVALID);
         }
         return mediationDTO.getActualPaidAmount();
     }
@@ -236,13 +237,13 @@ public class AppealAppService {
 
     private void createAppealPrivateSessions(AppealEntity appealEntity, OrderEntity orderEntity, Long staffUserId, String notifyMessage) {
         if (staffUserId == null || staffUserId <= 0) {
-            throw new BizException(400, "invalid staff user id");
+            throw new BizException(400, ErrorMessageConstants.INVALID_STAFF_USER_ID);
         }
         if (orderEntity.getPublisherUserId() == null || orderEntity.getPublisherUserId() <= 0) {
-            throw new BizException(400, "invalid publisher user id");
+            throw new BizException(400, ErrorMessageConstants.INVALID_PUBLISHER_USER_ID);
         }
         if (orderEntity.getWorkerUserId() == null || orderEntity.getWorkerUserId() <= 0) {
-            throw new BizException(400, "invalid worker user id");
+            throw new BizException(400, ErrorMessageConstants.INVALID_WORKER_USER_ID);
         }
         String publisherSessionId = buildAppealSessionId(appealEntity.getId(), staffUserId, orderEntity.getPublisherUserId());
         String workerSessionId = buildAppealSessionId(appealEntity.getId(), staffUserId, orderEntity.getWorkerUserId());
@@ -273,7 +274,6 @@ public class AppealAppService {
     }
 
     private String buildAppealSessionId(Long appealId, Long staffUserId, Long userId) {
-        // Keep session id short enough for universe_life_chat_session_view.session_id(varchar 64).
         return "ap_" + encodeSessionPart(appealId)
                 + "_s_" + encodeSessionPart(staffUserId)
                 + "_u_" + encodeSessionPart(userId);
@@ -283,7 +283,6 @@ public class AppealAppService {
         if (value == null) {
             return "0";
         }
-        // Unsigned base36 keeps bigint ids compact (<=13 chars) and stable.
         return Long.toUnsignedString(value, 36);
     }
 
@@ -296,20 +295,19 @@ public class AppealAppService {
         } else {
             settlementAction = "UNCHANGED";
         }
-        return "Mediation completed. requirementAmount=" + appealEntity.getRequirementAmount()
-                + ", actualPaidAmount=" + appealEntity.getActualPaidAmount()
-                + ", settlementAction=" + settlementAction
+        return "appeal mediation done: expected=" + appealEntity.getRequirementAmount()
+                + ", actual=" + appealEntity.getActualPaidAmount()
+                + ", action=" + settlementAction
                 + ", delta=" + deltaAmount.abs();
     }
-
     private AppealEntity requireAppeal(Long appealId) {
         return appealRepository.findById(appealId)
-                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.APPEAL_NOT_FOUND));
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.APPEAL_NOT_FOUND));
     }
 
     private OrderEntity requireOrder(Long orderId) {
         return orderRepository.findById(orderId)
-                .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.ORDER_NOT_FOUND));
+                .orElseThrow(() -> new BizException(404, ErrorMessageConstants.ORDER_NOT_FOUND));
     }
 
     private String normalizeResult(String result) {
@@ -323,3 +321,5 @@ public class AppealAppService {
         return String.join(",", evidenceUrls);
     }
 }
+
+

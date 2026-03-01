@@ -7,3 +7,4 @@ public interface OrderExecutionRepository {
     OrderExecutionEntity saveExecution(OrderExecutionEntity orderExecutionEntity);
     List<OrderExecutionEntity> queryByOrderId(Long orderId);
 }
+

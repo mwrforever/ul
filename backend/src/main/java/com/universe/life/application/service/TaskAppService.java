@@ -75,11 +75,11 @@ public class TaskAppService {
             throw new BizException(403, ErrorMessageConstants.ORDER_PERMISSION_DENIED);
         }
         if (taskEntity.getStatus() != TaskStatus.RECRUITING) {
-            throw new BizException(400, "task status invalid for cancel");
+            throw new BizException(400, ErrorMessageConstants.TASK_STATUS_INVALID_FOR_CANCEL);
         }
         boolean hasAnyApply = !orderRepository.queryByTaskId(taskId).isEmpty();
         if (hasAnyApply || (taskEntity.getCurrentApplyCount() != null && taskEntity.getCurrentApplyCount() > 0)) {
-            throw new BizException(400, "task cannot cancel after apply");
+            throw new BizException(400, ErrorMessageConstants.TASK_CANNOT_CANCEL_AFTER_APPLY);
         }
         taskEntity.setStatus(TaskStatus.CANCELED);
         taskEntity.setUpdateTime(LocalDateTime.now());
@@ -90,7 +90,7 @@ public class TaskAppService {
         TaskEntity taskEntity = taskRepository.findById(taskId)
                 .orElseThrow(() -> new BizException(404, ErrorMessageConstants.TASK_NOT_FOUND));
         if (workerUserId != null && workerUserId.equals(taskEntity.getPublisherUserId())) {
-            throw new BizException(400, "cannot apply own task");
+            throw new BizException(400, ErrorMessageConstants.CANNOT_APPLY_OWN_TASK);
         }
         synchronized (taskEntity) {
             if (taskEntity.getDeadline().isBefore(LocalDateTime.now())) {
@@ -183,3 +183,4 @@ public class TaskAppService {
         list.sort(Comparator.comparing(TaskEntity::getCreateTime, Comparator.nullsLast(Comparator.reverseOrder())));
     }
 }
+

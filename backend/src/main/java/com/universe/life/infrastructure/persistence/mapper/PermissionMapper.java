@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.PermissionPO;
 
 public interface PermissionMapper extends BaseMapper<PermissionPO> {
 }
+

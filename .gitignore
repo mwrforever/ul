@@ -19,6 +19,14 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+!**/.env.example
+!**/.env.dev.example
+*.local.yml
+**/application-local.yml
+**/application-*.local.yml
+**/*.pem
+**/*.key
+**/certs/
 
 # Java / Maven
 **/target/

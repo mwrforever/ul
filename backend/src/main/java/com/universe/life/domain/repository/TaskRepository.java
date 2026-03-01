@@ -9,3 +9,4 @@ public interface TaskRepository {
     Optional<TaskEntity> findById(Long id);
     List<TaskEntity> queryTasks();
 }
+

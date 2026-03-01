@@ -9,3 +9,4 @@ public interface NotificationRepository {
     Optional<NotificationEntity> findById(Long id);
     List<NotificationEntity> queryByUserId(Long userId);
 }
+

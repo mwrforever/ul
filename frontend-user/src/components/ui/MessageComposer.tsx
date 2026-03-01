@@ -7,6 +7,9 @@ export interface IMessageAttachment {
   fileName: string;
   fileSize: number;
   fileUrl: string;
+  objectKey?: string;
+  isImage?: boolean;
+  previewUrl?: string;
 }
 
 interface IMessageComposerProps {
@@ -116,17 +119,29 @@ const MessageComposer = ({
       {attachments.length > 0 ? (
         <div className="message-composer-attachment-list">
           {attachments.map((item) => (
-            <Tag
-              key={item.id}
-              className="message-composer-attachment-tag"
-              closable
-              onClose={(event) => {
-                event.preventDefault();
-                onRemoveAttachment(item.id);
-              }}
-            >
-              {item.fileName} ({formatFileSize(item.fileSize)})
-            </Tag>
+            <div key={item.id} className="message-composer-attachment-card">
+              <button
+                type="button"
+                className="message-composer-attachment-remove"
+                onClick={() => onRemoveAttachment(item.id)}
+                aria-label="删除附件"
+              >
+                ×
+              </button>
+              {item.isImage && item.previewUrl ? (
+                <img src={item.previewUrl} alt={item.fileName} className="message-composer-attachment-thumb" />
+              ) : (
+                <Tag className="message-composer-attachment-tag">附件</Tag>
+              )}
+              <div className="message-composer-attachment-meta">
+                <Typography.Text ellipsis={{ tooltip: item.fileName }}>
+                  {item.fileName}
+                </Typography.Text>
+                <Typography.Text type="secondary">
+                  {formatFileSize(item.fileSize)}
+                </Typography.Text>
+              </div>
+            </div>
           ))}
         </div>
       ) : null}

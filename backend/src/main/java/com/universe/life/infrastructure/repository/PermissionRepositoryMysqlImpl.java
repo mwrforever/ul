@@ -8,11 +8,9 @@ import com.universe.life.infrastructure.persistence.po.PermissionPO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class PermissionRepositoryMysqlImpl implements PermissionRepository {
 
     private final PermissionMapper permissionMapper;
@@ -86,3 +84,4 @@ public class PermissionRepositoryMysqlImpl implements PermissionRepository {
         return entity;
     }
 }
+

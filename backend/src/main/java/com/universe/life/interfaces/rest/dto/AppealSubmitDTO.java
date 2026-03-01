@@ -18,3 +18,4 @@ public class AppealSubmitDTO {
     private List<String> evidenceUrls;
 
 }
+

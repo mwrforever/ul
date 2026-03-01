@@ -10,3 +10,4 @@ public interface ChatSessionViewRepository {
     List<ChatSessionViewEntity> queryByUserId(Long userId);
     List<ChatSessionViewEntity> queryBySessionId(String sessionId);
 }
+

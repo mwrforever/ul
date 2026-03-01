@@ -12,3 +12,4 @@ public record ChatSessionDTO(
         String lastMessage,
         LocalDateTime lastMessageTime) {
 }
+

@@ -30,3 +30,4 @@ public class PermissionDomainService {
         return false;
     }
 }
+

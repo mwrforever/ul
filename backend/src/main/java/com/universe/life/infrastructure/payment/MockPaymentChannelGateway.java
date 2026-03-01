@@ -24,3 +24,4 @@ public class MockPaymentChannelGateway implements PaymentChannelGateway {
         return new PaymentChannelResult(normalizedType, orderNo, payUrl, raw);
     }
 }
+

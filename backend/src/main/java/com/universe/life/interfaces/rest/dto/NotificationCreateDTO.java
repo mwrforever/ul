@@ -19,3 +19,4 @@ public class NotificationCreateDTO {
     private LocalDateTime expireTime;
 
 }
+

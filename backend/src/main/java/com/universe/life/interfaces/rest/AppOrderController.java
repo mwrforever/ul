@@ -117,7 +117,7 @@ public class AppOrderController {
         OrderEntity order = tradeAppService.queryOrderDetail(orderId);
         if (OrderStatus.WAIT_RECEIVE == order.getStatus()) {
             if (currentUserId.equals(order.getPublisherUserId())) {
-                throw new BizException(400, "publisher cannot cancel in wait receive");
+                throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PUBLISHER_CANNOT_CANCEL_IN_WAIT_RECEIVE);
             }
             if (currentUserId.equals(order.getWorkerUserId())) {
                 String payPassword = request == null ? null : request.getPayPassword();
@@ -141,4 +141,5 @@ public class AppOrderController {
         }
     }
 }
+
 

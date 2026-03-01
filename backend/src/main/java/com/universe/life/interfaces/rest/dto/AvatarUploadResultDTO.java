@@ -7,3 +7,4 @@ public record AvatarUploadResultDTO(
         String fileName,
         LocalDateTime uploadTime) {
 }
+

@@ -25,3 +25,4 @@ public class AdminDashboardController {
         return ApiResponseDTO.success(statsAppService.queryUserStats(userId));
     }
 }
+

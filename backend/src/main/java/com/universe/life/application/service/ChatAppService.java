@@ -1,6 +1,7 @@
 package com.universe.life.application.service;
 
 import com.universe.life.common.exception.BizException;
+import com.universe.life.common.exception.ErrorMessageConstants;
 import com.universe.life.domain.entity.ChatMessageEntity;
 import com.universe.life.domain.entity.ChatSessionViewEntity;
 import com.universe.life.domain.repository.ChatRepository;
@@ -49,7 +50,7 @@ public class ChatAppService {
             updateSessionViewsAfterMessage(saved);
             return saved;
         } catch (DataAccessException dataAccessException) {
-            throw new BizException(500, "chat send failed");
+            throw new BizException(500, ErrorMessageConstants.CHAT_SEND_FAILED);
         }
     }
 
@@ -167,19 +168,19 @@ public class ChatAppService {
 
     private void validateSendPayload(String sessionId, Long senderId, String content) {
         if (senderId == null || senderId <= 0) {
-            throw new BizException(400, "invalid sender");
+            throw new BizException(400, ErrorMessageConstants.INVALID_SENDER);
         }
         if (sessionId == null || sessionId.isBlank()) {
-            throw new BizException(400, "chat session required");
+            throw new BizException(400, ErrorMessageConstants.CHAT_SESSION_REQUIRED);
         }
         if (sessionId.length() > MAX_SESSION_ID_LENGTH) {
-            throw new BizException(400, "chat session id too long");
+            throw new BizException(400, ErrorMessageConstants.CHAT_SESSION_ID_TOO_LONG);
         }
         if (content == null || content.isBlank()) {
-            throw new BizException(400, "chat content required");
+            throw new BizException(400, ErrorMessageConstants.CHAT_CONTENT_REQUIRED);
         }
         if (content.length() > MAX_MESSAGE_CONTENT_LENGTH) {
-            throw new BizException(400, "chat content too long");
+            throw new BizException(400, ErrorMessageConstants.CHAT_CONTENT_TOO_LONG);
         }
     }
 
@@ -194,3 +195,4 @@ public class ChatAppService {
         joinSession(joinDTO);
     }
 }
+

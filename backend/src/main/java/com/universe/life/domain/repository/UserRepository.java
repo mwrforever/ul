@@ -16,3 +16,4 @@ public interface UserRepository {
     PageResultDTO<UserEntity> pageUsers(long pageNo, long pageSize, String keyword);
     void deleteById(Long id);
 }
+

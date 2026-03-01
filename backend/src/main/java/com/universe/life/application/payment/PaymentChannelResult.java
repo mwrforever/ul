@@ -6,3 +6,4 @@ public record PaymentChannelResult(
         String channelPayUrl,
         String channelRawResponse) {
 }
+

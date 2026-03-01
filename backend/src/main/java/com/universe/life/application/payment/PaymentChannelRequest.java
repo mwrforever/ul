@@ -12,3 +12,4 @@ public record PaymentChannelRequest(
         String outTradeNo,
         String description) {
 }
+

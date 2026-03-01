@@ -72,3 +72,4 @@ public class TaskController {
         return ApiResponseDTO.success(taskAppService.recommendTaskList(userId, limit));
     }
 }
+

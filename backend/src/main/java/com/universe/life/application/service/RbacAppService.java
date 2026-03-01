@@ -82,3 +82,4 @@ public class RbacAppService {
         return queryPermissionCodes(userId).contains(permissionCode);
     }
 }
+

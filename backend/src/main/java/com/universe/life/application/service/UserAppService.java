@@ -261,7 +261,7 @@ public class UserAppService {
         UserEntity userEntity = userRepository.findById(userId)
                 .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         if (payPassword == null || !payPassword.matches("\\d{6}")) {
-            throw new BizException(400, "payment password must be 6 digits");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PAYMENT_PASSWORD_MUST_BE_6_DIGITS);
         }
         userEntity.setPayPasswordHash(passwordEncoder.encode(payPassword));
         userEntity.setUpdateTime(LocalDateTime.now());
@@ -272,7 +272,7 @@ public class UserAppService {
         UserEntity userEntity = userRepository.findById(userId)
                 .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         if (userEntity.getEmail() == null || userEntity.getEmail().isBlank()) {
-            throw new BizException(400, "profile email required");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PROFILE_EMAIL_REQUIRED);
         }
         captchaAppService.sendEmailCaptcha(userEntity.getEmail(), com.universe.life.interfaces.rest.dto.CaptchaScene.GENERAL);
     }
@@ -281,7 +281,7 @@ public class UserAppService {
         UserEntity userEntity = userRepository.findById(userId)
                 .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         if (userEntity.getEmail() == null || userEntity.getEmail().isBlank()) {
-            throw new BizException(400, "profile email required");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PROFILE_EMAIL_REQUIRED);
         }
         boolean verified = captchaAppService.verifyEmailCaptcha(userEntity.getEmail(), captchaCode);
         if (!verified) {
@@ -295,13 +295,13 @@ public class UserAppService {
                 .orElseThrow(() -> new BizException(404, com.universe.life.common.exception.ErrorMessageConstants.USER_NOT_FOUND));
         String payPasswordHash = userEntity.getPayPasswordHash();
         if (payPasswordHash == null || payPasswordHash.isBlank()) {
-            throw new BizException(400, "payment password not set");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PAYMENT_PASSWORD_NOT_SET);
         }
         if (payPassword == null || payPassword.isBlank()) {
-            throw new BizException(400, "payment password required");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PAYMENT_PASSWORD_REQUIRED);
         }
         if (!passwordEncoder.matches(payPassword, payPasswordHash)) {
-            throw new BizException(400, "payment password invalid");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PAYMENT_PASSWORD_INVALID);
         }
     }
 
@@ -314,7 +314,7 @@ public class UserAppService {
         validateBalanceAmount(amount);
         boolean success = userRepository.decreaseBalanceIfEnough(userId, amount);
         if (!success) {
-            throw new BizException(400, "insufficient balance");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.INSUFFICIENT_BALANCE);
         }
     }
 
@@ -557,4 +557,5 @@ public class UserAppService {
     private record WechatBindTicket(String wechatOpenId, LocalDateTime expireAt) {
     }
 }
+
 

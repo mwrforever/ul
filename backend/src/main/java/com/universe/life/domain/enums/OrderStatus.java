@@ -12,3 +12,4 @@ public enum OrderStatus {
     ABANDONED,
     WAIT_PAY
 }
+

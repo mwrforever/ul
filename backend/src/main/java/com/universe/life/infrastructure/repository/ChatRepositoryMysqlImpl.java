@@ -8,11 +8,9 @@ import com.universe.life.infrastructure.persistence.mapper.ChatMessageMapper;
 import com.universe.life.infrastructure.persistence.po.ChatMessagePO;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class ChatRepositoryMysqlImpl implements ChatRepository {
 
     private final ChatMessageMapper chatMessageMapper;
@@ -94,3 +92,4 @@ public class ChatRepositoryMysqlImpl implements ChatRepository {
         return entity;
     }
 }
+

@@ -14,8 +14,8 @@ VALUES
   (1101,'admin001','$2a$10$bAJ7oPCCoRhCBIj8fRiVkeaf5Uvtq5nS7MB.3v.NaJu78DBJtTGUq',NULL,'admin001@ul.local','13900001101','wx_admin001','/api/files/avatar/admin001.png',120,5000.0000,0,0),
   (1102,'admin002','$2a$10$bAJ7oPCCoRhCBIj8fRiVkeaf5Uvtq5nS7MB.3v.NaJu78DBJtTGUq',NULL,'admin002@ul.local','13900001102','wx_admin002','/api/files/avatar/admin002.png',115,3000.0000,0,0),
   (1103,'admin003','$2a$10$bAJ7oPCCoRhCBIj8fRiVkeaf5Uvtq5nS7MB.3v.NaJu78DBJtTGUq',NULL,'admin003@ul.local','13900001103','wx_admin003','/api/files/avatar/admin003.png',115,3000.0000,0,0),
-  (2101,'user001','$2a$10$2tihAA4fldF6J4/Iasp8kO3VN6wC40HxU2ffJEjZQvAnOG/gE2UsW',NULL,'18229923842@163.com','13800002101','wx_user001','/api/files/avatar/user001.png',105,1200.0000,0,0),
-  (2102,'user002','$2a$10$2tihAA4fldF6J4/Iasp8kO3VN6wC40HxU2ffJEjZQvAnOG/gE2UsW',NULL,'18773802536@163.com','13800002102','wx_user002','/api/files/avatar/user002.png',104,900.0000,0,0),
+  (2101,'user001','$2a$10$2tihAA4fldF6J4/Iasp8kO3VN6wC40HxU2ffJEjZQvAnOG/gE2UsW',NULL,'user001@ul.local','13800002101','wx_user001','/api/files/avatar/user001.png',105,1200.0000,0,0),
+  (2102,'user002','$2a$10$2tihAA4fldF6J4/Iasp8kO3VN6wC40HxU2ffJEjZQvAnOG/gE2UsW',NULL,'user002@ul.local','13800002102','wx_user002','/api/files/avatar/user002.png',104,900.0000,0,0),
   (2103,'user003','$2a$10$2tihAA4fldF6J4/Iasp8kO3VN6wC40HxU2ffJEjZQvAnOG/gE2UsW',NULL,'user003@ul.local','13800002103','wx_user003','/api/files/avatar/user003.png',103,600.0000,0,0)
 ON DUPLICATE KEY UPDATE
   `password_hash`=VALUES(`password_hash`),

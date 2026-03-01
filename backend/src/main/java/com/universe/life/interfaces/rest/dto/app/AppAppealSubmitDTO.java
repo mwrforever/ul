@@ -14,5 +14,5 @@ public class AppAppealSubmitDTO {
     @NotBlank
     private String reason;
     private List<String> evidenceUrls;
-
 }
+

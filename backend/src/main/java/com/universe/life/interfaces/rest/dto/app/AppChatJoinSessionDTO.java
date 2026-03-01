@@ -7,5 +7,5 @@ import lombok.Data;
 public class AppChatJoinSessionDTO {
     @NotBlank
     private String sessionId;
-
 }
+

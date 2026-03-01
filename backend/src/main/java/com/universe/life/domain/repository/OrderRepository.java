@@ -13,3 +13,4 @@ public interface OrderRepository {
     List<OrderEntity> queryByTaskIdAndStatus(Long taskId, OrderStatus status);
     List<OrderEntity> queryAll();
 }
+

@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.NotificationPO;
 
 public interface NotificationMapper extends BaseMapper<NotificationPO> {
 }
+

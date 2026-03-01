@@ -7,11 +7,9 @@ import com.universe.life.infrastructure.persistence.mapper.UserRoleRelMapper;
 import com.universe.life.infrastructure.persistence.po.UserRoleRelPO;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class UserRoleRelRepositoryMysqlImpl implements UserRoleRelRepository {
 
     private final UserRoleRelMapper userRoleRelMapper;
@@ -67,3 +65,4 @@ public class UserRoleRelRepositoryMysqlImpl implements UserRoleRelRepository {
         return entity;
     }
 }
+

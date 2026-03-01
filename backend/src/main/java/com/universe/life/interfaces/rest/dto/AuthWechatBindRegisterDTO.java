@@ -3,7 +3,11 @@ package com.universe.life.interfaces.rest.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 
+@Getter
+@Setter
 public class AuthWechatBindRegisterDTO {
 
     @NotBlank
@@ -18,36 +22,17 @@ public class AuthWechatBindRegisterDTO {
 
     @Size(max = 128)
     private String wechatAuthCode;
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
+public void setEmail(String email) {
         this.email = email;
     }
-
-    public String getCaptchaCode() {
-        return captchaCode;
-    }
-
-    public void setCaptchaCode(String captchaCode) {
+public void setCaptchaCode(String captchaCode) {
         this.captchaCode = captchaCode;
     }
-
-    public String getWechatOpenId() {
-        return wechatOpenId;
-    }
-
-    public void setWechatOpenId(String wechatOpenId) {
+public void setWechatOpenId(String wechatOpenId) {
         this.wechatOpenId = wechatOpenId;
     }
-
-    public String getWechatAuthCode() {
-        return wechatAuthCode;
-    }
-
-    public void setWechatAuthCode(String wechatAuthCode) {
+public void setWechatAuthCode(String wechatAuthCode) {
         this.wechatAuthCode = wechatAuthCode;
     }
 }
+

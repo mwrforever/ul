@@ -17,3 +17,4 @@ public class AppealMediationDTO {
     private String processNote;
 
 }
+

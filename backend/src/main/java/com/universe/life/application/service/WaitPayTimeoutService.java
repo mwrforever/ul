@@ -6,3 +6,4 @@ public interface WaitPayTimeoutService {
 
     void cancel(Long taskId);
 }
+

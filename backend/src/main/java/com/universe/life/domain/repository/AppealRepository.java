@@ -13,3 +13,4 @@ public interface AppealRepository {
     List<AppealEntity> queryByApplicantUserId(Long applicantUserId);
     List<AppealEntity> queryByOrderId(Long orderId);
 }
+

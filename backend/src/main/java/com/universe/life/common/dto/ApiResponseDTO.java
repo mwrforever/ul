@@ -10,3 +10,4 @@ public record ApiResponseDTO<T>(int code, String message, T data) {
         return new ApiResponseDTO<>(code, message, null);
     }
 }
+

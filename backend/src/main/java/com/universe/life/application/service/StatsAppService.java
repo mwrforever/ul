@@ -91,3 +91,4 @@ public class StatsAppService {
         return total;
     }
 }
+

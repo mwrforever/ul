@@ -12,3 +12,4 @@ public class UniverseLifeApplication {
         SpringApplication.run(UniverseLifeApplication.class, args);
     }
 }
+

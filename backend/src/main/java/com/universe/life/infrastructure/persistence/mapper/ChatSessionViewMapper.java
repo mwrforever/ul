@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.ChatSessionViewPO;
 
 public interface ChatSessionViewMapper extends BaseMapper<ChatSessionViewPO> {
 }
+

@@ -14,3 +14,4 @@ public interface RoleRepository {
 
     List<RoleEntity> queryByIds(List<Long> ids);
 }
+

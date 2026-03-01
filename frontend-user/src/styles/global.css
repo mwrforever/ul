@@ -1457,11 +1457,51 @@ body {
   gap: 8px;
 }
 
+.message-composer-attachment-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(109, 78, 60, 0.24);
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: rgba(255, 252, 246, 0.94);
+  max-width: 260px;
+}
+
 .message-composer-attachment-tag {
   padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid rgba(109, 78, 60, 0.26);
   background: rgba(255, 252, 246, 0.94);
+}
+
+.message-composer-attachment-thumb {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(83, 114, 180, 0.22);
+}
+
+.message-composer-attachment-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.message-composer-attachment-remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(151, 56, 56, 0.25);
+  background: #fff;
+  color: #ab2f2f;
+  line-height: 14px;
+  cursor: pointer;
 }
 
 .message-composer-hint {
@@ -1542,8 +1582,8 @@ body {
 }
 
 .message-content-image {
-  max-width: min(100%, 320px);
-  max-height: 240px;
+  width: 180px;
+  height: 180px;
   border-radius: 10px;
   border: 1px solid rgba(61, 112, 176, 0.24);
   object-fit: cover;

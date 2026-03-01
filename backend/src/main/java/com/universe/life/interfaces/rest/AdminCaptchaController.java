@@ -36,3 +36,4 @@ public class AdminCaptchaController {
         return ApiResponseDTO.success(verified);
     }
 }
+

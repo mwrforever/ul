@@ -9,11 +9,9 @@ import com.universe.life.infrastructure.persistence.po.TaskPO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class TaskRepositoryMysqlImpl implements TaskRepository {
 
     private final TaskMapper taskMapper;
@@ -92,3 +90,4 @@ public class TaskRepositoryMysqlImpl implements TaskRepository {
         return taskEntity;
     }
 }
+

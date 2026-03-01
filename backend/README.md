@@ -2,17 +2,24 @@
 
 ## Run
 1. 启动 MySQL 与 Redis（单体架构不依赖消息中间件）。
-2. 先执行 `src/main/resources/sql/create_database.sql` 创建数据库 `ul`（仅首次）。
-3. 在 `backend` 目录执行：
+2. 首次执行 `src/main/resources/sql/create_database.sql` 创建数据库 `ul`。
+3. 复制 `backend/.env.dev.example` 为 `backend/.env.dev` 并填写本地配置。
+4. 在 `backend` 目录执行：
    - `mvn spring-boot:run`
+
+## Env File
+- 后端默认会尝试导入以下文件（可选）：
+  - `backend/.env.dev`
+  - `.env.dev`（当前工作目录）
+- 文件格式为 `KEY=VALUE`（按 `.properties` 解析）。
 
 ## Database Init
 - 应用启动时会自动执行 `src/main/resources/sql/schema.sql` 创建/更新表结构。
 - `schema.sql` 不再包含 `CREATE DATABASE` 与 `USE`，避免与数据源初始化顺序冲突。
 
 ## Repository Mode
-- 默认：`universe.repository.mode=mysql`（MyBatis-Plus 持久化仓储）。
-- 开发/测试可切换：`universe.repository.mode=memory`（内存仓储，便于快速联调）。
+- 仅支持 MySQL 持久化仓储实现。
+- 启动前请确保数据库可用，并按需设置 `SPRING_SQL_INIT_MODE`（默认 `always`）。
 
 ## P0 API
 - 用户：`POST /api/users/register`、`POST /api/users/login`
@@ -38,7 +45,7 @@
 - WebSocket：`/ws/chat`，STOMP `@MessageMapping('/chat.send')`
 
 ## Notes
-- 当前支持 `memory/mysql` 双仓储实现切换。
+- 当前仅支持 MySQL 仓储实现。
 - 支付/COS 等第三方参数仍是随机占位值，待替换为真实配置。
 
 ## RBAC + New Prefix API

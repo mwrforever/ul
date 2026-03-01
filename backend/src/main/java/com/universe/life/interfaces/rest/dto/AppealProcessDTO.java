@@ -14,3 +14,4 @@ public class AppealProcessDTO {
     private Long staffUserId;
 
 }
+

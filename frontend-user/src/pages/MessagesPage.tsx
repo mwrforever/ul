@@ -30,10 +30,12 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
+import COS from 'cos-js-sdk-v5';
 import MessageComposer, { type IMessageAttachment } from '../components/ui/MessageComposer';
 import PageSkeleton from '../components/ui/PageSkeleton';
-import { apiGet, apiPost, apiPostForm, parseApiError } from '../services/http';
-import type { IChatFileUploadResult, IChatMessage, IChatSession, ITask } from '../types';
+import { apiGet, apiPost, parseApiError } from '../services/http';
+import { createChatClient } from '../services/ws';
+import type { IChatFileUploadResult, IChatMessage, IChatSession, IChatUploadCredential, ITask } from '../types';
 
 type ChatClientState = 'pending' | 'failed';
 
@@ -64,6 +66,7 @@ const taskSessionMatcher = /^(?:task_(\d+)_u_\d+_\d+|t(\d+)_\d+_\d+)$/i;
 const messageLinkMatcher = /(https?:\/\/[^\s]+|\/api\/files\/chat\/public\/[^\s]+)/g;
 const attachmentTitleMatcher = /^\[附件\]\s*(.+)$/;
 const imageLinkMatcher = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
+const imageMimeMatcher = /^image\//i;
 const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
 
 const resolveSessionTitle = (sessionId: string, taskTitleMap: Map<number, string>): string => {
@@ -225,6 +228,47 @@ const renderMessageContent = (content: string): ReactNode[] => {
   return renderLinkText(content, 'txt-full');
 };
 
+const isImageFile = (file: File): boolean => imageMimeMatcher.test(file.type) || imageLinkMatcher.test(file.name);
+const createLocalMessageId = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const revokePreviewUrl = (previewUrl?: string): void => {
+  if (previewUrl?.startsWith('blob:')) {
+    URL.revokeObjectURL(previewUrl);
+  }
+};
+const releaseAttachmentPreviews = (items: IMessageAttachment[]): void => {
+  items.forEach((item) => revokePreviewUrl(item.previewUrl));
+};
+
+const uploadToCosUsingCredential = async (file: File, credential: IChatUploadCredential): Promise<void> => {
+  const cos = new COS({
+    SecretId: credential.tmpSecretId,
+    SecretKey: credential.tmpSecretKey,
+    SecurityToken: credential.sessionToken,
+    StartTime: credential.startTime,
+    ExpiredTime: credential.expiredTime,
+  });
+  await new Promise<void>((resolve, reject) => {
+    cos.putObject(
+      {
+        Bucket: credential.tempBucket,
+        Region: credential.region,
+        Key: credential.tempObjectKey,
+        Body: file,
+        ContentType: file.type || 'application/octet-stream',
+      },
+      (error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      },
+    );
+  });
+};
+
+const buildAttachmentMessage = (attachment: IMessageAttachment): string => `[附件] ${attachment.fileName}\n${attachment.fileUrl}`;
+
 const MessagesPage = () => {
   const [searchParams] = useSearchParams();
   const preferredSessionId = searchParams.get('sessionId') ?? '';
@@ -235,10 +279,13 @@ const MessagesPage = () => {
   const [composerContent, setComposerContent] = useState('');
   const [attachments, setAttachments] = useState<IMessageAttachment[]>([]);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
+  const token = localStorage.getItem('accessToken') ?? '';
   const userId = Number(localStorage.getItem('userId') ?? 0);
   const pendingReadSessionSet = useRef(new Set<string>());
+  const clientRef = useRef(createChatClient(token));
 
   const sessionQuery = useQuery({
     queryKey: ['app-chat-sessions'],
@@ -311,7 +358,10 @@ const MessagesPage = () => {
   useEffect(() => {
     setMessagePageSize(INITIAL_PAGE_SIZE);
     setComposerContent('');
-    setAttachments([]);
+    setAttachments((prev) => {
+      releaseAttachmentPreviews(prev);
+      return [];
+    });
   }, [activeSessionId]);
 
   const activeSession = useMemo(
@@ -327,8 +377,43 @@ const MessagesPage = () => {
     }),
   });
 
+  useEffect(() => {
+    const client = clientRef.current;
+    client.onConnect = () => setWsConnected(true);
+    client.onDisconnect = () => setWsConnected(false);
+    client.onStompError = () => messageApi.error('会话服务连接失败');
+    client.activate();
+    return () => {
+      client.deactivate();
+    };
+  }, [messageApi]);
+
   const sendMutation = useMutation<IChatMessage, unknown, { content: string; localId: string }, IMessageMutationContext>({
-    mutationFn: async (payload) => apiPost('/api/app/chat/send', { sessionId: activeSessionId, content: payload.content }),
+    mutationFn: async (payload) => {
+      if (!activeSessionId || userId <= 0) {
+        throw new Error('NO_SESSION');
+      }
+      const client = clientRef.current;
+      if (wsConnected && client.connected) {
+        client.publish({
+          destination: '/app/chat.send',
+          body: JSON.stringify({
+            sessionId: activeSessionId,
+            senderId: userId,
+            content: payload.content,
+          }),
+        });
+        return {
+          id: -Date.now(),
+          sessionId: activeSessionId,
+          senderId: userId,
+          content: payload.content,
+          seq: 0,
+          createTime: new Date().toISOString(),
+        };
+      }
+      return apiPost('/api/app/chat/send', { sessionId: activeSessionId, content: payload.content });
+    },
     onMutate: async ({ content, localId }) => {
       const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
       await queryClient.cancelQueries({ queryKey });
@@ -345,12 +430,12 @@ const MessagesPage = () => {
       return { localId };
     },
     onSuccess: async (savedMessage, _, context) => {
-      setComposerContent('');
-      setAttachments([]);
       const queryKey = ['app-chat-history', activeSessionId, messagePageSize] as const;
-      queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
-        item.clientLocalId === context?.localId ? { ...savedMessage } : item
-      )));
+      if (savedMessage.id > 0) {
+        queryClient.setQueryData<IChatRenderMessage[]>(queryKey, (old = []) => old.map((item) => (
+          item.clientLocalId === context?.localId ? { ...savedMessage } : item
+        )));
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['app-chat-history', activeSessionId] }),
         queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] }),
@@ -367,8 +452,9 @@ const MessagesPage = () => {
     },
   });
 
-  const markReadMutation = useMutation<string, unknown, { sessionId: string }, IMarkReadContext>({
-    mutationFn: async ({ sessionId }) => apiPost(`/api/app/chat/sessions/${encodeURIComponent(sessionId)}/read`, {}),
+  const markReadMutation = useMutation<string, unknown, { sessionId: string; lastReadSeq?: number }, IMarkReadContext>({
+    mutationFn: async ({ sessionId, lastReadSeq }) =>
+      apiPost(`/api/app/chat/sessions/${encodeURIComponent(sessionId)}/read`, { lastReadSeq }),
     onMutate: async ({ sessionId }) => {
       await queryClient.cancelQueries({ queryKey: ['app-chat-sessions'] });
       const previousSessions = queryClient.getQueryData<IChatSession[]>(['app-chat-sessions']);
@@ -392,6 +478,22 @@ const MessagesPage = () => {
     },
   });
 
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!activeSessionId || !wsConnected || !client.connected) {
+      return;
+    }
+    const subscription = client.subscribe(`/topic/session.${activeSessionId}`, async (msg) => {
+      const body = JSON.parse(msg.body) as IChatMessage;
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-history', activeSessionId] });
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] });
+      markReadMutation.mutate({ sessionId: activeSessionId, lastReadSeq: body.seq });
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [activeSessionId, markReadMutation, queryClient, wsConnected]);
+
   const markSessionReadIfNeeded = useCallback((session?: IResolvedSession) => {
     if (!session || session.unreadCount <= 0) {
       return;
@@ -412,15 +514,27 @@ const MessagesPage = () => {
       messageApi.error(`文件 ${file.name} 超过 100MB，无法上传。`);
       return null;
     }
-    const formData = new window.FormData();
-    formData.append('file', file);
     try {
-      const result = await apiPostForm<IChatFileUploadResult>('/api/files/chat/upload', formData);
+      const credential = await apiPost<IChatUploadCredential>('/api/files/chat/upload-credential', {
+        fileName: file.name,
+        contentType: file.type || '',
+        fileSize: file.size,
+      });
+      await uploadToCosUsingCredential(file, credential);
+      const result = await apiPost<IChatFileUploadResult>('/api/files/chat/commit', {
+        tempObjectKey: credential.tempObjectKey,
+        originalFileName: file.name,
+        contentType: file.type || '',
+      });
+      const imageFile = isImageFile(file);
       return {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: createLocalMessageId(),
         fileName: result.originalFileName || file.name,
         fileSize: result.fileSize || file.size,
         fileUrl: result.fileUrl,
+        objectKey: result.objectKey,
+        isImage: imageFile,
+        previewUrl: imageFile ? URL.createObjectURL(file) : undefined,
       };
     } catch (error) {
       messageApi.error(parseApiError(error, `文件 ${file.name} 上传失败。`));
@@ -433,23 +547,34 @@ const MessagesPage = () => {
       return;
     }
     setUploadingAttachment(true);
-    const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
-    const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
-    if (valid.length > 0) {
-      setAttachments((prev) => [...prev, ...valid]);
-      messageApi.success(`已上传 ${valid.length} 个附件`);
+    try {
+      const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
+      const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
+      if (valid.length > 0) {
+        setAttachments((prev) => [...prev, ...valid]);
+        messageApi.success(`已上传 ${valid.length} 个附件`);
+      }
+    } finally {
+      setUploadingAttachment(false);
     }
-    setUploadingAttachment(false);
   };
 
   const removeAttachment = (id: string) => {
-    setAttachments((prev) => prev.filter((item) => item.id !== id));
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      revokePreviewUrl(target?.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
   };
+
+  useEffect(() => () => {
+    releaseAttachmentPreviews(attachments);
+  }, [attachments]);
 
   const messages = messageQuery.data ?? [];
   const historyErrorMessage = messageQuery.isError ? parseApiError(messageQuery.error, '消息记录加载失败，请稍后重试。') : '';
 
-  const submitMessage = () => {
+  const submitMessage = async () => {
     const text = composerContent.trim();
     if (!text && attachments.length === 0) {
       return;
@@ -457,13 +582,22 @@ const MessagesPage = () => {
     if (!activeSessionId) {
       return;
     }
-
-    const attachmentLines = attachments.map((item) => `[附件] ${item.fileName}\n${item.fileUrl}`);
-    const payload = [text, ...attachmentLines].filter(Boolean).join('\n\n');
+    const sendingAttachments = [...attachments];
+    releaseAttachmentPreviews(sendingAttachments);
     setComposerContent('');
     setAttachments([]);
-    const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    sendMutation.mutate({ content: payload, localId });
+    try {
+      for (const attachment of sendingAttachments) {
+        const localId = createLocalMessageId();
+        await sendMutation.mutateAsync({ content: buildAttachmentMessage(attachment), localId });
+      }
+      if (text) {
+        const localId = createLocalMessageId();
+        await sendMutation.mutateAsync({ content: text, localId });
+      }
+    } catch {
+      // Error state and toast are handled in mutation onError.
+    }
   };
 
   const retryFailedMessage = async (target: IChatRenderMessage) => {

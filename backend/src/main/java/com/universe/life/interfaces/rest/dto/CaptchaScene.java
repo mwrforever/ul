@@ -5,3 +5,4 @@ public enum CaptchaScene {
     REGISTER,
     RESET_PASSWORD
 }
+

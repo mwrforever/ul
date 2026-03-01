@@ -14,3 +14,4 @@ public interface PermissionRepository {
 
     List<PermissionEntity> queryByIds(List<Long> ids);
 }
+

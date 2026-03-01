@@ -45,3 +45,4 @@ public class NotificationEntity {
         return "NotificationEntity{id=" + id + ", userId=" + userId + ", targetType=" + targetType + "}";
     }
 }
+

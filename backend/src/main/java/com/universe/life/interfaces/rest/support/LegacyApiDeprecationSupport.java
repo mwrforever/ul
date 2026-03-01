@@ -14,3 +14,4 @@ public final class LegacyApiDeprecationSupport {
         response.setHeader(HttpHeaders.LINK, "<" + successorPath + ">; rel=\"successor-version\"");
     }
 }
+

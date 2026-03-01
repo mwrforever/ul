@@ -12,3 +12,4 @@ public class AppealTransferDTO {
     private String transferNote;
 
 }
+

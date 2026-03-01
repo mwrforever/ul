@@ -9,3 +9,4 @@ public interface DepartmentRepository {
     Optional<DepartmentEntity> findById(Long id);
     List<DepartmentEntity> queryAll();
 }
+

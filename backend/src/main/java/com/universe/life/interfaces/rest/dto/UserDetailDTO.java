@@ -17,3 +17,4 @@ public record UserDetailDTO(
         boolean hasPayPassword,
         List<UserTradeHistoryItemDTO> tradeHistory) {
 }
+

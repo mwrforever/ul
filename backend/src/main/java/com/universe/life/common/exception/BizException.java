@@ -13,3 +13,4 @@ public class BizException extends RuntimeException {
         return code;
     }
 }
+

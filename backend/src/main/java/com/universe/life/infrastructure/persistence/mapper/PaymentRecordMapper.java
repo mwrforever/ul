@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.PaymentRecordPO;
 public interface PaymentRecordMapper extends BaseMapper<PaymentRecordPO> {
 }
 
+

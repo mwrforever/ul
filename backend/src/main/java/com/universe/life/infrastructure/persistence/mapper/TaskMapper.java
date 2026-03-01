@@ -6,3 +6,4 @@ import com.universe.life.infrastructure.persistence.po.TaskPO;
 public interface TaskMapper extends BaseMapper<TaskPO> {
 }
 
+

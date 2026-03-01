@@ -37,3 +37,4 @@ public class AdminFileController {
         return ApiResponseDTO.success(fileAppService.createDownloadUrl(objectKey));
     }
 }
+

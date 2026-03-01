@@ -24,17 +24,20 @@ import {
   LoadingOutlined,
   MessageOutlined,
   MoreOutlined,
+  PaperClipOutlined,
   SearchOutlined,
+  SendOutlined,
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { apiGet, apiPost, apiPostForm } from '../services/http';
+import COS from 'cos-js-sdk-v5';
+import { apiGet, apiPost } from '../services/http';
 import { createChatClient } from '../services/ws';
 import RefreshButton from '../components/RefreshButton';
 import type { TRootState } from '../store';
-import type { IAppeal, IChatFileUploadResult, IChatMessage, IChatSession, IOrder, IPageResult, ITask } from '../types/api';
+import type { IAppeal, IChatFileUploadResult, IChatMessage, IChatSession, IChatUploadCredential, IOrder, IPageResult, ITask } from '../types/api';
 
 type ChatClientState = 'pending' | 'failed';
 
@@ -49,6 +52,9 @@ interface IMessageAttachment {
   fileName: string;
   fileSize: number;
   fileUrl: string;
+  objectKey?: string;
+  isImage?: boolean;
+  previewUrl?: string;
 }
 
 interface IResolvedSession extends IChatSession {
@@ -66,6 +72,7 @@ const appealSessionMatcher = /^ap_([0-9a-z]+)_s_[0-9a-z]+_u_([0-9a-z]+)$/i;
 const messageLinkMatcher = /(https?:\/\/[^\s]+|\/api\/files\/chat\/public\/[^\s]+)/g;
 const attachmentTitleMatcher = /^\[附件\]\s*(.+)$/;
 const imageLinkMatcher = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
+const imageMimeMatcher = /^image\//i;
 const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
 
 const parseMessageTime = (value?: string): number | null => {
@@ -303,6 +310,47 @@ const renderMessageContent = (content: string): ReactNode[] => {
   }
   return renderLinkText(content, 'txt-full');
 };
+
+const isImageFile = (file: File): boolean => imageMimeMatcher.test(file.type) || imageLinkMatcher.test(file.name);
+const createLocalMessageId = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const revokePreviewUrl = (previewUrl?: string): void => {
+  if (previewUrl?.startsWith('blob:')) {
+    URL.revokeObjectURL(previewUrl);
+  }
+};
+const releaseAttachmentPreviews = (items: IMessageAttachment[]): void => {
+  items.forEach((item) => revokePreviewUrl(item.previewUrl));
+};
+
+const uploadToCosUsingCredential = async (file: File, credential: IChatUploadCredential): Promise<void> => {
+  const cos = new COS({
+    SecretId: credential.tmpSecretId,
+    SecretKey: credential.tmpSecretKey,
+    SecurityToken: credential.sessionToken,
+    StartTime: credential.startTime,
+    ExpiredTime: credential.expiredTime,
+  });
+  await new Promise<void>((resolve, reject) => {
+    cos.putObject(
+      {
+        Bucket: credential.tempBucket,
+        Region: credential.region,
+        Key: credential.tempObjectKey,
+        Body: file,
+        ContentType: file.type || 'application/octet-stream',
+      },
+      (error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      },
+    );
+  });
+};
+
+const buildAttachmentMessage = (attachment: IMessageAttachment): string => `[附件] ${attachment.fileName}\n${attachment.fileUrl}`;
 
 const ChatPage = () => {
   const userId = useSelector((state: TRootState) => state.auth.userId);
@@ -572,8 +620,15 @@ const ChatPage = () => {
 
   useEffect(() => {
     setMessagePageSize(INITIAL_PAGE_SIZE);
-    setAttachments([]);
+    setAttachments((prev) => {
+      releaseAttachmentPreviews(prev);
+      return [];
+    });
   }, [selectedSessionId]);
+
+  useEffect(() => () => {
+    releaseAttachmentPreviews(attachments);
+  }, [attachments]);
 
   const messages = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
 
@@ -606,15 +661,27 @@ const ChatPage = () => {
       messageApi.error(`文件 ${file.name} 超过 100MB，无法上传。`);
       return null;
     }
-    const formData = new window.FormData();
-    formData.append('file', file);
     try {
-      const result = await apiPostForm<IChatFileUploadResult>('/api/files/chat/upload', formData);
+      const credential = await apiPost<IChatUploadCredential>('/api/files/chat/upload-credential', {
+        fileName: file.name,
+        contentType: file.type || '',
+        fileSize: file.size,
+      });
+      await uploadToCosUsingCredential(file, credential);
+      const result = await apiPost<IChatFileUploadResult>('/api/files/chat/commit', {
+        tempObjectKey: credential.tempObjectKey,
+        originalFileName: file.name,
+        contentType: file.type || '',
+      });
+      const imageFile = isImageFile(file);
       return {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: createLocalMessageId(),
         fileName: result.originalFileName || file.name,
         fileSize: result.fileSize || file.size,
         fileUrl: result.fileUrl,
+        objectKey: result.objectKey,
+        isImage: imageFile,
+        previewUrl: imageFile ? URL.createObjectURL(file) : undefined,
       };
     } catch (error) {
       messageApi.error(resolveErrorMessage(error, `文件 ${file.name} 上传失败。`));
@@ -627,13 +694,24 @@ const ChatPage = () => {
       return;
     }
     setUploadingAttachment(true);
-    const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
-    const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
-    if (valid.length > 0) {
-      setAttachments((prev) => [...prev, ...valid]);
-      messageApi.success(`已上传 ${valid.length} 个附件`);
+    try {
+      const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
+      const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
+      if (valid.length > 0) {
+        setAttachments((prev) => [...prev, ...valid]);
+        messageApi.success(`已上传 ${valid.length} 个附件`);
+      }
+    } finally {
+      setUploadingAttachment(false);
     }
-    setUploadingAttachment(false);
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      revokePreviewUrl(target?.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
   };
 
   const sessionMenu = (record: IChatSession): MenuProps => ({
@@ -676,12 +754,34 @@ const ChatPage = () => {
     if (!selectedSessionId) {
       return;
     }
-    const attachmentLines = attachments.map((item) => `[附件] ${item.fileName}\n${item.fileUrl}`);
-    const payload = [text, ...attachmentLines].filter(Boolean).join('\n\n');
+    const sendingAttachments = [...attachments];
+    releaseAttachmentPreviews(sendingAttachments);
     setContent('');
     setAttachments([]);
-    const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    sendMutation.mutate({ content: payload, localId });
+    try {
+      for (const attachment of sendingAttachments) {
+        const localId = createLocalMessageId();
+        await sendMutation.mutateAsync({ content: buildAttachmentMessage(attachment), localId });
+      }
+      if (text) {
+        const localId = createLocalMessageId();
+        await sendMutation.mutateAsync({ content: text, localId });
+      }
+    } catch {
+      // error toast already handled in mutation callbacks
+    }
+  };
+
+  const canSubmit = Boolean(selectedSessionId) && !sendMutation.isPending && (content.trim().length > 0 || attachments.length > 0);
+
+  const handleComposerPressEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.shiftKey || event.nativeEvent.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    if (canSubmit) {
+      void submitMessage();
+    }
   };
 
   const handleMessageScroll = (event: UIEvent<HTMLElement>) => {
@@ -846,48 +946,77 @@ const ChatPage = () => {
                 </div>
 
                 <div className="admin-message-input-wrap">
-                  <Input.TextArea
-                    value={content}
-                    onChange={(event) => setContent(event.target.value)}
-                    rows={4}
-                    placeholder="输入消息内容，支持图片/文件链接发送"
-                    disabled={!selectedSessionId}
-                  />
-
-                  {attachments.length > 0 ? (
-                    <div className="admin-message-attachment-list">
-                      {attachments.map((item) => (
-                        <Tag
-                          key={item.id}
-                          closable
-                          onClose={() => setAttachments((prev) => prev.filter((i) => i.id !== item.id))}
-                        >
-                          {item.fileName}
-                        </Tag>
-                      ))}
+                  <div className="admin-message-composer-shell">
+                    <div className="admin-message-composer-head">
+                      <Typography.Text strong>消息编辑区</Typography.Text>
+                      <Typography.Text type="secondary">Enter 发送，Shift + Enter 换行</Typography.Text>
                     </div>
-                  ) : null}
 
-                  <div className="admin-message-input-actions">
-                    <Space>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        style={{ display: 'none' }}
-                        onChange={async (event) => {
-                          const files = Array.from(event.target.files ?? []);
-                          await handlePickFiles(files);
-                          event.target.value = '';
-                        }}
-                      />
-                      <Button onClick={() => fileInputRef.current?.click()} loading={uploadingAttachment} disabled={!selectedSessionId}>
-                        上传图片/文件
+                    <Input.TextArea
+                      className="admin-message-textarea"
+                      value={content}
+                      onChange={(event) => setContent(event.target.value)}
+                      autoSize={{ minRows: 3, maxRows: 7 }}
+                      onPressEnter={handleComposerPressEnter}
+                      placeholder="输入消息内容，支持图片或文件发送"
+                      disabled={!selectedSessionId}
+                    />
+
+                    {attachments.length > 0 ? (
+                      <div className="admin-message-attachment-list">
+                        {attachments.map((item) => (
+                          <div key={item.id} className="admin-message-attachment-card">
+                            {item.isImage && item.previewUrl ? (
+                              <img src={item.previewUrl} alt={item.fileName} className="admin-message-attachment-thumb" />
+                            ) : null}
+                            <div className="admin-message-attachment-meta">
+                              <Typography.Text ellipsis={{ tooltip: item.fileName }}>
+                                {item.fileName}
+                              </Typography.Text>
+                              <Typography.Text type="secondary">
+                                {(item.fileSize / 1024).toFixed(1)}KB
+                              </Typography.Text>
+                            </div>
+                            <Button size="small" type="text" onClick={() => removeAttachment(item.id)}>
+                              移除
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div className="admin-message-input-actions">
+                      <Space>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          style={{ display: 'none' }}
+                          onChange={async (event) => {
+                            const files = Array.from(event.target.files ?? []);
+                            await handlePickFiles(files);
+                            event.target.value = '';
+                          }}
+                        />
+                        <Button
+                          icon={<PaperClipOutlined />}
+                          onClick={() => fileInputRef.current?.click()}
+                          loading={uploadingAttachment}
+                          disabled={!selectedSessionId}
+                        >
+                          添加附件
+                        </Button>
+                      </Space>
+                      <Button
+                        type="primary"
+                        icon={<SendOutlined />}
+                        onClick={submitMessage}
+                        disabled={!canSubmit}
+                        loading={sendMutation.isPending}
+                      >
+                        发送
                       </Button>
-                    </Space>
-                    <Button type="primary" onClick={submitMessage} disabled={!selectedSessionId || (!content.trim() && attachments.length === 0)} loading={sendMutation.isPending}>
-                      发送消息
-                    </Button>
+                    </div>
                   </div>
                 </div>
               </div>

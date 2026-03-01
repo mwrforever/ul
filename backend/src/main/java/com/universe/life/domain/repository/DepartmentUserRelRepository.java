@@ -9,3 +9,4 @@ public interface DepartmentUserRelRepository {
     Optional<DepartmentUserRelEntity> findByDepartmentIdAndUserId(Long departmentId, Long userId);
     List<DepartmentUserRelEntity> queryByDepartmentId(Long departmentId);
 }
+

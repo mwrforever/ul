@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.OrderExecutionPO;
 
 public interface OrderExecutionMapper extends BaseMapper<OrderExecutionPO> {
 }
+

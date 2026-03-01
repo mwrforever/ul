@@ -1,14 +1,17 @@
 package com.universe.life.interfaces.rest;
 
+import com.universe.life.application.service.ChatFileAppService;
 import com.universe.life.application.service.FileAppService;
 import com.universe.life.common.dto.ApiResponseDTO;
-import com.universe.life.interfaces.rest.support.LegacyApiDeprecationSupport;
 import com.universe.life.interfaces.rest.dto.AvatarUploadResultDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileBatchSignRequestDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileBatchSignResultDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileCommitDTO;
+import com.universe.life.interfaces.rest.dto.ChatFileSignRequestDTO;
 import com.universe.life.interfaces.rest.dto.ChatFileUploadResultDTO;
+import com.universe.life.interfaces.rest.dto.ChatUploadCredentialDTO;
+import com.universe.life.interfaces.rest.dto.ChatUploadCredentialRequestDTO;
 import com.universe.life.interfaces.rest.dto.FileDownloadUrlDTO;
-import com.universe.life.interfaces.rest.dto.FileUploadPolicyDTO;
-import com.universe.life.interfaces.rest.dto.FileUploadPolicyRequestDTO;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -19,8 +22,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -28,25 +31,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class FileController {
 
     private final FileAppService fileAppService;
+    private final ChatFileAppService chatFileAppService;
 
-    public FileController(FileAppService fileAppService) {
+    public FileController(FileAppService fileAppService, ChatFileAppService chatFileAppService) {
         this.fileAppService = fileAppService;
-    }
-
-    @PostMapping("/upload-policy")
-    public ApiResponseDTO<FileUploadPolicyDTO> createUploadPolicy(
-            @Valid @RequestBody FileUploadPolicyRequestDTO requestDTO,
-            HttpServletResponse response) {
-        LegacyApiDeprecationSupport.markDeprecated(response, "/api/admin/files/upload-policy");
-        return ApiResponseDTO.success(fileAppService.createUploadPolicy(requestDTO));
-    }
-
-    @GetMapping("/download-url")
-    public ApiResponseDTO<FileDownloadUrlDTO> createDownloadUrl(
-            @RequestParam String objectKey,
-            HttpServletResponse response) {
-        LegacyApiDeprecationSupport.markDeprecated(response, "/api/admin/files/download-url");
-        return ApiResponseDTO.success(fileAppService.createDownloadUrl(objectKey));
+        this.chatFileAppService = chatFileAppService;
     }
 
     @PostMapping("/avatar/upload")
@@ -62,16 +51,26 @@ public class FileController {
         return ResponseEntity.ok().contentType(mediaType).body(resource);
     }
 
-    @PostMapping("/chat/upload")
-    public ApiResponseDTO<ChatFileUploadResultDTO> uploadChatFile(@RequestParam("file") MultipartFile file) {
-        return ApiResponseDTO.success(fileAppService.uploadChatFile(file));
+    @PostMapping("/chat/upload-credential")
+    public ApiResponseDTO<ChatUploadCredentialDTO> createChatUploadCredential(
+            @Valid @RequestBody ChatUploadCredentialRequestDTO requestDTO) {
+        return ApiResponseDTO.success(chatFileAppService.createChatUploadCredential(requestDTO));
     }
 
-    @GetMapping("/chat/public/{fileName}")
-    @ResponseBody
-    public ResponseEntity<Resource> getChatFile(@PathVariable String fileName) {
-        Resource resource = fileAppService.loadChatFile(fileName);
-        MediaType mediaType = fileAppService.resolveDownloadMediaType(resource, fileName);
-        return ResponseEntity.ok().contentType(mediaType).body(resource);
+    @PostMapping("/chat/commit")
+    public ApiResponseDTO<ChatFileUploadResultDTO> commitChatFile(@Valid @RequestBody ChatFileCommitDTO commitDTO) {
+        return ApiResponseDTO.success(chatFileAppService.commitChatUploadedFile(commitDTO));
+    }
+
+    @PostMapping("/chat/sign-url")
+    public ApiResponseDTO<FileDownloadUrlDTO> signChatFile(@Valid @RequestBody ChatFileSignRequestDTO requestDTO) {
+        return ApiResponseDTO.success(chatFileAppService.signChatFile(requestDTO));
+    }
+
+    @PostMapping("/chat/sign-urls")
+    public ApiResponseDTO<ChatFileBatchSignResultDTO> signChatFiles(
+            @Valid @RequestBody ChatFileBatchSignRequestDTO requestDTO) {
+        return ApiResponseDTO.success(chatFileAppService.signChatFiles(requestDTO));
     }
 }
+

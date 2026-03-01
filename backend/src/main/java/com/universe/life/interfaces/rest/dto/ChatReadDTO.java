@@ -10,3 +10,4 @@ public class ChatReadDTO {
     private Long lastReadSeq;
 
 }
+

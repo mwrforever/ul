@@ -9,3 +9,4 @@ public interface DepartmentRoleRelRepository {
     Optional<DepartmentRoleRelEntity> findByDepartmentIdAndRoleCode(Long departmentId, String roleCode);
     List<DepartmentRoleRelEntity> queryByDepartmentId(Long departmentId);
 }
+

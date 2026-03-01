@@ -7,11 +7,9 @@ import com.universe.life.infrastructure.persistence.mapper.RolePermissionRelMapp
 import com.universe.life.infrastructure.persistence.po.RolePermissionRelPO;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class RolePermissionRelRepositoryMysqlImpl implements RolePermissionRelRepository {
 
     private final RolePermissionRelMapper rolePermissionRelMapper;
@@ -70,3 +68,4 @@ public class RolePermissionRelRepositoryMysqlImpl implements RolePermissionRelRe
         return entity;
     }
 }
+

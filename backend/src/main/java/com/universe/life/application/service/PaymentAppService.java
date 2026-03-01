@@ -65,7 +65,7 @@ public class PaymentAppService {
         }
         BigDecimal expectedAmount = canPayDeposit ? taskEntity.getDepositAmount() : orderEntity.getAmount();
         if (expectedAmount == null || amount.compareTo(expectedAmount) != 0) {
-            throw new BizException(400, "payment amount mismatch");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.PAYMENT_AMOUNT_MISMATCH);
         }
         boolean balancePayment = "BALANCE".equalsIgnoreCase(payDTO.getPaymentType());
         if (balancePayment) {
@@ -348,5 +348,6 @@ public class PaymentAppService {
         }
     }
 }
+
 
 

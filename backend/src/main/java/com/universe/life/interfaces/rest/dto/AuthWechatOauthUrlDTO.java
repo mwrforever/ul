@@ -4,3 +4,4 @@ public record AuthWechatOauthUrlDTO(
         String authorizeUrl,
         String state) {
 }
+

@@ -9,3 +9,4 @@ public interface RolePermissionRelRepository {
 
     List<RolePermissionRelEntity> queryByRoleIds(List<Long> roleIds);
 }
+

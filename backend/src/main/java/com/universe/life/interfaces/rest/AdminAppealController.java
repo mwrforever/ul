@@ -55,3 +55,4 @@ public class AdminAppealController {
         return ApiResponseDTO.success(appealAppService.transferAppealStaff(appealId, transferDTO));
     }
 }
+

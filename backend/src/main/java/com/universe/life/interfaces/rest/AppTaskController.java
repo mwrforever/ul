@@ -114,10 +114,10 @@ public class AppTaskController {
         TaskEntity taskEntity = taskAppService.queryTaskDetail(taskId);
         Long publisherUserId = taskEntity.getPublisherUserId();
         if (publisherUserId == null) {
-            throw new BizException(400, "task publisher missing");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.TASK_PUBLISHER_MISSING);
         }
         if (currentUserId.equals(publisherUserId)) {
-            throw new BizException(400, "cannot chat own task");
+            throw new BizException(400, com.universe.life.common.exception.ErrorMessageConstants.CANNOT_CHAT_OWN_TASK);
         }
         long minUserId = Math.min(currentUserId, publisherUserId);
         long maxUserId = Math.max(currentUserId, publisherUserId);
@@ -136,3 +136,4 @@ public class AppTaskController {
         return ApiResponseDTO.success(sessionId);
     }
 }
+

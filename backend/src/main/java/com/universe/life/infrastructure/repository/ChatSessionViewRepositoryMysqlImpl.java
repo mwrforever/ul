@@ -8,12 +8,10 @@ import com.universe.life.infrastructure.persistence.po.ChatSessionViewPO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class ChatSessionViewRepositoryMysqlImpl implements ChatSessionViewRepository {
 
     private final ChatSessionViewMapper chatSessionViewMapper;
@@ -117,3 +115,4 @@ public class ChatSessionViewRepositoryMysqlImpl implements ChatSessionViewReposi
         return entity;
     }
 }
+

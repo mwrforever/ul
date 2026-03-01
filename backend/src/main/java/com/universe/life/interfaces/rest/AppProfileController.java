@@ -54,3 +54,4 @@ public class AppProfileController {
         return ApiResponseDTO.success("sent");
     }
 }
+

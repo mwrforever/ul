@@ -41,3 +41,4 @@ public class CaptchaController {
         return ApiResponseDTO.success(verified);
     }
 }
+

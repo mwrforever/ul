@@ -8,11 +8,9 @@ import com.universe.life.infrastructure.persistence.po.DepartmentPO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class DepartmentRepositoryMysqlImpl implements DepartmentRepository {
 
     private final DepartmentMapper departmentMapper;
@@ -80,3 +78,4 @@ public class DepartmentRepositoryMysqlImpl implements DepartmentRepository {
         return entity;
     }
 }
+

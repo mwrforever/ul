@@ -11,3 +11,4 @@ public record AdminUserListItemDTO(
         LocalDateTime createTime,
         LocalDateTime updateTime) {
 }
+

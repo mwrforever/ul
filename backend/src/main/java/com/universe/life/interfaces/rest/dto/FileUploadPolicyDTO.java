@@ -8,3 +8,4 @@ public record FileUploadPolicyDTO(
         String policyToken,
         LocalDateTime expireAt) {
 }
+

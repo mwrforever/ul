@@ -3,7 +3,11 @@ package com.universe.life.interfaces.rest.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 
+@Getter
+@Setter
 public class AuthWechatEmailBindDTO {
 
     @NotBlank
@@ -16,28 +20,14 @@ public class AuthWechatEmailBindDTO {
     @NotBlank
     @Size(min = 6, max = 6)
     private String captchaCode;
-
-    public String getBindTicket() {
-        return bindTicket;
-    }
-
-    public void setBindTicket(String bindTicket) {
+public void setBindTicket(String bindTicket) {
         this.bindTicket = bindTicket;
     }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
+public void setEmail(String email) {
         this.email = email;
     }
-
-    public String getCaptchaCode() {
-        return captchaCode;
-    }
-
-    public void setCaptchaCode(String captchaCode) {
+public void setCaptchaCode(String captchaCode) {
         this.captchaCode = captchaCode;
     }
 }
+

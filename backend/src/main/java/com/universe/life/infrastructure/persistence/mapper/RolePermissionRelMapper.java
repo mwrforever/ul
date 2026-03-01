@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.RolePermissionRelPO;
 
 public interface RolePermissionRelMapper extends BaseMapper<RolePermissionRelPO> {
 }
+

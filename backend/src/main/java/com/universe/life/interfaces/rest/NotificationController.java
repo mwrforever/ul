@@ -44,3 +44,4 @@ public class NotificationController {
         return ApiResponseDTO.success(notificationAppService.markReadAll(userId));
     }
 }
+

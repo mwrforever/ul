@@ -23,3 +23,4 @@ public class StatsController {
         return ApiResponseDTO.success(statsAppService.queryUserStats(userId));
     }
 }
+

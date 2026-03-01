@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.DepartmentPO;
 
 public interface DepartmentMapper extends BaseMapper<DepartmentPO> {
 }
+

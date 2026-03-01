@@ -202,10 +202,23 @@ export interface IChatMessage {
 }
 
 export interface IChatFileUploadResult {
+  objectKey: string;
   fileUrl: string;
   fileName: string;
   originalFileName: string;
   fileSize: number;
   contentType: string;
   uploadTime: string;
+}
+
+export interface IChatUploadCredential {
+  tempBucket: string;
+  region: string;
+  tempObjectKey: string;
+  tmpSecretId: string;
+  tmpSecretKey: string;
+  sessionToken: string;
+  startTime: number;
+  expiredTime: number;
+  expireAt: string;
 }

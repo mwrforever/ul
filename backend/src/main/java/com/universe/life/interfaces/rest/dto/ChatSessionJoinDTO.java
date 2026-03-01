@@ -12,3 +12,4 @@ public class ChatSessionJoinDTO {
     private Long userId;
 
 }
+

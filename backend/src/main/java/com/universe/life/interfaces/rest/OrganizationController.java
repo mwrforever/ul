@@ -76,3 +76,4 @@ public class OrganizationController {
         return ApiResponseDTO.success(organizationAppService.queryDepartmentRoles(departmentId));
     }
 }
+

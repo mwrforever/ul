@@ -5,3 +5,4 @@ import com.universe.life.infrastructure.persistence.po.DepartmentRoleRelPO;
 
 public interface DepartmentRoleRelMapper extends BaseMapper<DepartmentRoleRelPO> {
 }
+

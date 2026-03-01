@@ -7,3 +7,4 @@ public record AuthWechatLoginResultDTO(
         String bindTicket,
         UserTokenDTO token) {
 }
+

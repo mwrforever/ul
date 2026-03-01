@@ -9,3 +9,4 @@ public interface ChatRepository {
     long queryLastSeq(String sessionId);
     int countBySessionAfterSeq(String sessionId, long seq);
 }
+

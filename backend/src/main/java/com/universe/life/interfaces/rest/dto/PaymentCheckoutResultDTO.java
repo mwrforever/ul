@@ -8,3 +8,4 @@ public record PaymentCheckoutResultDTO(
         String channelPayUrl,
         String channelRawResponse) {
 }
+

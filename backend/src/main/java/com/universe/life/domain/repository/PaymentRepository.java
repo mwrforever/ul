@@ -9,3 +9,4 @@ public interface PaymentRepository {
     Optional<PaymentRecordEntity> findById(Long id);
     List<PaymentRecordEntity> queryByUserId(Long userId);
 }
+

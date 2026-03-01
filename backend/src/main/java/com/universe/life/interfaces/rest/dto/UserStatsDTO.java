@@ -12,3 +12,4 @@ public record UserStatsDTO(
         int unreadNotificationCount,
         BigDecimal successPaymentAmount) {
 }
+

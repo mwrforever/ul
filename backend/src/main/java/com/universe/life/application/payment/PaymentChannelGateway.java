@@ -6,3 +6,4 @@ public interface PaymentChannelGateway {
 
     PaymentChannelResult createOrder(PaymentChannelRequest request);
 }
+

@@ -99,6 +99,7 @@ export interface IChatMessage {
   sessionId: string;
   senderId: number;
   content: string;
+  seq?: number;
   createTime: string;
 }
 
@@ -120,10 +121,23 @@ export interface IAvatarUploadResult {
 }
 
 export interface IChatFileUploadResult {
+  objectKey: string;
   fileUrl: string;
   fileName: string;
   originalFileName: string;
   fileSize: number;
   contentType: string;
   uploadTime: string;
+}
+
+export interface IChatUploadCredential {
+  tempBucket: string;
+  region: string;
+  tempObjectKey: string;
+  tmpSecretId: string;
+  tmpSecretKey: string;
+  sessionToken: string;
+  startTime: number;
+  expiredTime: number;
+  expireAt: string;
 }

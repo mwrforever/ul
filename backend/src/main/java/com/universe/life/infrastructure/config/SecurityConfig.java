@@ -43,8 +43,7 @@ public class SecurityConfig {
                                 "/api/users/password/reset",
                                 "/api/captchas/**",
                                 "/ws/**",
-                                "/api/files/avatar/**",
-                                "/api/files/chat/public/**")
+                                "/api/files/avatar/**")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
@@ -72,3 +71,4 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(10);
     }
 }
+

@@ -91,3 +91,4 @@ public class UserController {
         return ApiResponseDTO.success(userAppService.queryUserDetail(userId, tradeLimit));
     }
 }
+

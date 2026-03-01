@@ -7,11 +7,9 @@ import com.universe.life.infrastructure.persistence.mapper.OrderExecutionMapper;
 import com.universe.life.infrastructure.persistence.po.OrderExecutionPO;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(prefix = "universe.repository", name = "mode", havingValue = "mysql")
 public class OrderExecutionRepositoryMysqlImpl implements OrderExecutionRepository {
 
     private final OrderExecutionMapper orderExecutionMapper;
@@ -78,3 +76,4 @@ public class OrderExecutionRepositoryMysqlImpl implements OrderExecutionReposito
         return entity;
     }
 }
+

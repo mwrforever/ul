@@ -7,6 +7,53 @@ if (!(Test-Path $logsDir)) {
   New-Item -ItemType Directory -Path $logsDir | Out-Null
 }
 
+function Test-TcpEndpoint {
+  param(
+    [Parameter(Mandatory = $true)][string]$TargetHost,
+    [Parameter(Mandatory = $true)][int]$Port,
+    [int]$TimeoutMs = 2000
+  )
+
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $async = $client.BeginConnect($TargetHost, $Port, $null, $null)
+    $ok = $async.AsyncWaitHandle.WaitOne($TimeoutMs, $false)
+    if (-not $ok) {
+      return $false
+    }
+    $client.EndConnect($async)
+    return $true
+  } catch {
+    return $false
+  } finally {
+    $client.Close()
+  }
+}
+
+function Require-BackendDependencies {
+  param(
+    [Parameter(Mandatory = $true)][hashtable]$EnvMap
+  )
+
+  $dbHost = if ($EnvMap.ContainsKey("DB_HOST") -and $EnvMap["DB_HOST"]) { $EnvMap["DB_HOST"] } else { "127.0.0.1" }
+  $dbPort = if ($EnvMap.ContainsKey("DB_PORT") -and $EnvMap["DB_PORT"]) { [int]$EnvMap["DB_PORT"] } else { 3306 }
+  $dbName = if ($EnvMap.ContainsKey("DB_NAME")) { $EnvMap["DB_NAME"] } else { "" }
+  $dbUser = if ($EnvMap.ContainsKey("DB_USERNAME")) { $EnvMap["DB_USERNAME"] } else { "" }
+  $dbPassword = if ($EnvMap.ContainsKey("DB_PASSWORD")) { $EnvMap["DB_PASSWORD"] } else { "" }
+
+  if ([string]::IsNullOrWhiteSpace($dbName) -or [string]::IsNullOrWhiteSpace($dbUser)) {
+    throw "DB_NAME/DB_USERNAME is missing in backend .env.dev."
+  }
+  if ([string]::IsNullOrWhiteSpace($dbPassword)) {
+    throw "DB_PASSWORD is missing in backend .env.dev."
+  }
+
+  Write-Host "Checking MySQL endpoint: ${dbHost}:${dbPort}"
+  if (-not (Test-TcpEndpoint -TargetHost $dbHost -Port $dbPort)) {
+    throw "MySQL endpoint unreachable (${dbHost}:${dbPort}). Please start/fix MySQL before backend startup."
+  }
+}
+
 function Parse-DotEnvFile {
   param(
     [Parameter(Mandatory = $true)][string]$FilePath
@@ -45,12 +92,17 @@ function Start-ServiceProcess {
     [Parameter(Mandatory = $true)][string]$Command,
     [Parameter(Mandatory = $true)][string]$Args,
     [Parameter(Mandatory = $true)][string]$OutLog,
-    [Parameter(Mandatory = $true)][string]$ErrLog
+    [Parameter(Mandatory = $true)][string]$ErrLog,
+    [int]$StartupGraceSeconds = 3
   )
 
   Write-Host "Loading env for $Name from $EnvFilePath"
   $envMap = Parse-DotEnvFile -FilePath $EnvFilePath
   Write-Host "Loaded env vars for ${Name}: $($envMap.Count)"
+
+  if ($Name -eq "backend") {
+    Require-BackendDependencies -EnvMap $envMap
+  }
 
   $backupEnv = @{}
   foreach ($key in $envMap.Keys) {
@@ -75,6 +127,19 @@ function Start-ServiceProcess {
     }
   }
 
+  Start-Sleep -Seconds $StartupGraceSeconds
+  if ($proc.HasExited) {
+    Write-Host ""
+    Write-Host "[$Name] exited early with code $($proc.ExitCode). Log tail:"
+    if (Test-Path $fullErrLog) {
+      Get-Content -Tail 60 $fullErrLog | ForEach-Object { Write-Host $_ }
+    }
+    if (Test-Path $fullOutLog) {
+      Get-Content -Tail 60 $fullOutLog | ForEach-Object { Write-Host $_ }
+    }
+    throw "Service '$Name' failed to stay alive after startup."
+  }
+
   [PSCustomObject]@{
     Name = $Name
     PID = $proc.Id
@@ -92,7 +157,8 @@ $services += Start-ServiceProcess `
   -Command "mvn" `
   -Args "spring-boot:run" `
   -OutLog "backend-live.out.log" `
-  -ErrLog "backend-live.err.log"
+  -ErrLog "backend-live.err.log" `
+  -StartupGraceSeconds 15
 
 $services += Start-ServiceProcess `
   -Name "frontend-admin" `
