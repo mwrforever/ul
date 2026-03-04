@@ -221,4 +221,5 @@ export interface IChatUploadCredential {
   startTime: number;
   expiredTime: number;
   expireAt: string;
+  credentialCacheTtlSeconds: number;
 }

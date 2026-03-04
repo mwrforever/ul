@@ -220,10 +220,63 @@ CREATE TABLE IF NOT EXISTS `universe_life_chat_message` (
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'logic delete flag',
   `version` int NOT NULL DEFAULT '0' COMMENT 'optimistic lock version',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_universe_life_chat_message_session_seq` (`session_id`,`seq`),
   KEY `idx_universe_life_chat_message_session_id` (`session_id`),
   KEY `idx_universe_life_chat_message_sender_id` (`sender_id`),
   KEY `idx_universe_life_chat_message_update_time` (`update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='chat message';
+
+SET @chat_message_session_seq_idx_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_chat_message'
+    AND INDEX_NAME = 'idx_universe_life_chat_message_session_seq'
+);
+SET @chat_message_session_seq_dup_count := (
+  SELECT COUNT(1)
+  FROM (
+    SELECT `session_id`, `seq`
+    FROM `universe_life_chat_message`
+    GROUP BY `session_id`, `seq`
+    HAVING COUNT(1) > 1
+  ) AS t
+);
+SET @chat_message_session_seq_idx_sql := IF(
+  @chat_message_session_seq_idx_exists = 0 AND @chat_message_session_seq_dup_count = 0,
+  'ALTER TABLE `universe_life_chat_message` ADD UNIQUE KEY `idx_universe_life_chat_message_session_seq` (`session_id`,`seq`)',
+  'SELECT 1'
+);
+PREPARE stmt_chat_message_session_seq_idx FROM @chat_message_session_seq_idx_sql;
+EXECUTE stmt_chat_message_session_seq_idx;
+DEALLOCATE PREPARE stmt_chat_message_session_seq_idx;
+
+CREATE TABLE IF NOT EXISTS `universe_life_chat_file_asset` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',
+  `session_id` varchar(64) NOT NULL COMMENT 'chat session id',
+  `uploader_user_id` bigint unsigned NOT NULL COMMENT 'uploader user id',
+  `temp_bucket` varchar(128) NOT NULL COMMENT 'temporary bucket',
+  `temp_object_key` varchar(1024) NOT NULL COMMENT 'temporary object key',
+  `formal_bucket` varchar(128) DEFAULT NULL COMMENT 'formal bucket',
+  `formal_object_key` varchar(768) DEFAULT NULL COMMENT 'formal object key',
+  `original_file_name` varchar(256) NOT NULL COMMENT 'original file name',
+  `content_type` varchar(128) DEFAULT NULL COMMENT 'file content type',
+  `file_size` bigint unsigned DEFAULT NULL COMMENT 'file size bytes',
+  `status` varchar(32) NOT NULL COMMENT 'asset status',
+  `commit_time` datetime DEFAULT NULL COMMENT 'commit success time',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'update time',
+  `create_by` bigint unsigned DEFAULT NULL COMMENT 'create user id',
+  `update_by` bigint unsigned DEFAULT NULL COMMENT 'update user id',
+  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'logic delete flag',
+  `version` int NOT NULL DEFAULT '0' COMMENT 'optimistic lock version',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_universe_life_chat_file_asset_formal_object_key` (`formal_object_key`),
+  KEY `idx_universe_life_chat_file_asset_session_id` (`session_id`),
+  KEY `idx_universe_life_chat_file_asset_uploader_user_id` (`uploader_user_id`),
+  KEY `idx_universe_life_chat_file_asset_status` (`status`),
+  KEY `idx_universe_life_chat_file_asset_update_time` (`update_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='chat file asset';
 
 CREATE TABLE IF NOT EXISTS `universe_life_chat_session_view` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',

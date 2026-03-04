@@ -11,6 +11,7 @@ public record ChatUploadCredentialDTO(
         String sessionToken,
         long startTime,
         long expiredTime,
-        LocalDateTime expireAt) {
+        LocalDateTime expireAt,
+        long credentialCacheTtlSeconds) {
 }
 

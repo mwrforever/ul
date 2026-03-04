@@ -13,19 +13,21 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ChatAppService {
+    private static final Logger log = LoggerFactory.getLogger(ChatAppService.class);
 
     private static final int MAX_SESSION_ID_LENGTH = 64;
     private static final int MAX_MESSAGE_CONTENT_LENGTH = 10000;
 
     private final ChatRepository chatRepository;
     private final ChatSessionViewRepository chatSessionViewRepository;
-    private final AtomicLong seqGenerator = new AtomicLong(1000L);
 
     public ChatAppService(ChatRepository chatRepository, ChatSessionViewRepository chatSessionViewRepository) {
         this.chatRepository = chatRepository;
@@ -43,15 +45,21 @@ public class ChatAppService {
         chatMessageEntity.setSessionId(sessionId.trim());
         chatMessageEntity.setSenderId(senderId);
         chatMessageEntity.setContent(content.trim());
-        chatMessageEntity.setSeq(seqGenerator.incrementAndGet());
         chatMessageEntity.setCreateTime(LocalDateTime.now());
-        try {
-            ChatMessageEntity saved = chatRepository.saveMessage(chatMessageEntity);
-            updateSessionViewsAfterMessage(saved);
-            return saved;
-        } catch (DataAccessException dataAccessException) {
-            throw new BizException(500, ErrorMessageConstants.CHAT_SEND_FAILED);
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            chatMessageEntity.setSeq(resolveNextSeq(chatMessageEntity.getSessionId(), chatSendDTO.getLastSeq()));
+            try {
+                ChatMessageEntity saved = chatRepository.saveMessage(chatMessageEntity);
+                updateSessionViewsAfterMessage(saved);
+                return saved;
+            } catch (DuplicateKeyException duplicateKeyException) {
+                log.warn("chat message seq conflict, sessionId={}, senderId={}, seq={}, attempt={}",
+                        chatMessageEntity.getSessionId(), senderId, chatMessageEntity.getSeq(), attempt, duplicateKeyException);
+            } catch (DataAccessException dataAccessException) {
+                throw new BizException(500, ErrorMessageConstants.CHAT_SEND_FAILED);
+            }
         }
+        throw new BizException(500, ErrorMessageConstants.CHAT_SEND_FAILED);
     }
 
     public List<ChatMessageEntity> queryMessageList(String sessionId, int pageNo, int pageSize) {
@@ -193,6 +201,13 @@ public class ChatAppService {
         joinDTO.setSessionId(sessionId);
         joinDTO.setUserId(senderId);
         joinSession(joinDTO);
+    }
+
+    private long resolveNextSeq(String sessionId, Long clientLastSeq) {
+        long storedLastSeq = chatRepository.queryLastSeq(sessionId);
+        long normalizedClientLastSeq = clientLastSeq == null ? 0L : Math.max(0L, clientLastSeq);
+        long baseSeq = Math.max(storedLastSeq, normalizedClientLastSeq);
+        return baseSeq + 1;
     }
 }
 

@@ -1,0 +1,17 @@
+{
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "figma@claude-plugins-official": true
+  },
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://api.kimi.com/coding/",
+    "ANTHROPIC_AUTH_TOKEN": "sk-kimi-0lbfhQVcjOYTd3A3YS2xgfZgQ5uWdAL74CoV1sBxZpoBkHiX8EwqhbgoWgiK1z86",
+    "ANTHROPIC_MODEL": "kimi-for-coding",
+    "ANTHROPIC_SMALL_FAST_MODEL": "kimi-for-coding"
+  }
+}

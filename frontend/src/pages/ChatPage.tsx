@@ -62,9 +62,20 @@ interface IResolvedSession extends IChatSession {
   lastMessageLower: string;
 }
 
+interface IChatFileSignedItem {
+  objectKey: string;
+  signedUrl: string;
+  expireAt: string;
+}
+
+interface IChatFileBatchSignResult {
+  items: IChatFileSignedItem[];
+}
+
 const INITIAL_PAGE_SIZE = 50;
 const PAGE_SIZE_STEP = 30;
 const CHAT_FILE_MAX_SIZE = 100 * 1024 * 1024;
+const CHAT_CREDENTIAL_CACHE_PREFIX = 'chat-upload-cred:';
 
 const taskSessionMatcher = /^(?:task_(\d+)_u_(\d+)_(\d+)|t(\d+)_(\d+)_(\d+))$/i;
 const orderSessionMatcher = /^order_(\d+)$/i;
@@ -219,7 +230,7 @@ const renderFileIcon = (ext: string): ReactNode => {
   return <FileOutlined />;
 };
 
-const renderLinkText = (content: string, keyPrefix: string): ReactNode[] => {
+const renderLinkText = (content: string, keyPrefix: string, resolveFileUrl?: (url: string) => string): ReactNode[] => {
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let linkIndex = 0;
@@ -231,16 +242,17 @@ const renderLinkText = (content: string, keyPrefix: string): ReactNode[] => {
       nodes.push(...renderTextWithBreak(content.slice(cursor, start), `txt-${linkIndex}`));
     }
 
-    if (isImageLink(matched)) {
+    const resolvedUrl = resolveFileUrl ? resolveFileUrl(matched) : matched;
+    if (isImageLink(resolvedUrl)) {
       nodes.push(
-        <a key={`img-link-${linkIndex}`} href={matched} target="_blank" rel="noreferrer">
-          <img src={matched} alt="chat-attachment" className="admin-chat-image" />
+        <a key={`img-link-${linkIndex}`} href={resolvedUrl} target="_blank" rel="noreferrer">
+          <img src={resolvedUrl} alt="chat-attachment" className="admin-chat-image" />
         </a>,
       );
     } else {
       nodes.push(
-        <a key={`lnk-${linkIndex}`} href={matched} target="_blank" rel="noreferrer" className="admin-chat-link">
-          {matched}
+        <a key={`lnk-${linkIndex}`} href={resolvedUrl} target="_blank" rel="noreferrer" className="admin-chat-link">
+          {resolvedUrl}
         </a>,
       );
     }
@@ -256,7 +268,7 @@ const renderLinkText = (content: string, keyPrefix: string): ReactNode[] => {
   return nodes.length > 0 ? nodes : renderTextWithBreak(content, keyPrefix);
 };
 
-const renderMessageContent = (content: string): ReactNode[] => {
+const renderMessageContent = (content: string, resolveFileUrl?: (url: string) => string): ReactNode[] => {
   const blocks = content.split(/\n{2,}/);
   const nodes: ReactNode[] = [];
 
@@ -269,18 +281,19 @@ const renderMessageContent = (content: string): ReactNode[] => {
     const attachmentMatch = lines[0]?.match(attachmentTitleMatcher);
     const fileUrl = (lines[1] ?? '').trim();
     if (attachmentMatch && fileUrl) {
+      const resolvedFileUrl = resolveFileUrl ? resolveFileUrl(fileUrl) : fileUrl;
       const fileName = attachmentMatch[1].trim() || '附件';
-      if (isImageLink(fileUrl)) {
+      if (isImageLink(resolvedFileUrl)) {
         nodes.push(
-          <a key={`img-link-${index}`} href={fileUrl} target="_blank" rel="noreferrer">
-            <img src={fileUrl} alt={fileName} className="admin-chat-image" />
+          <a key={`img-link-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer">
+            <img src={resolvedFileUrl} alt={fileName} className="admin-chat-image" />
           </a>,
         );
         return;
       }
-      const ext = getFileExt(fileName, fileUrl);
+      const ext = getFileExt(fileName, resolvedFileUrl);
       nodes.push(
-        <a key={`file-link-${index}`} href={fileUrl} target="_blank" rel="noreferrer" className="admin-chat-file-card">
+        <a key={`file-link-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer" className="admin-chat-file-card">
           <span className="admin-chat-file-icon">{renderFileIcon(ext)}</span>
           <span className="admin-chat-file-info">
             <Typography.Text className="admin-chat-file-name" ellipsis={{ tooltip: fileName }}>
@@ -300,7 +313,7 @@ const renderMessageContent = (content: string): ReactNode[] => {
     }
     nodes.push(
       <span key={`text-${index}`} className="admin-chat-text-block">
-        {renderLinkText(trimmedBlock, `seg-${index}`)}
+        {renderLinkText(trimmedBlock, `seg-${index}`, resolveFileUrl)}
       </span>,
     );
   });
@@ -308,7 +321,7 @@ const renderMessageContent = (content: string): ReactNode[] => {
   if (nodes.length > 0) {
     return nodes;
   }
-  return renderLinkText(content, 'txt-full');
+  return renderLinkText(content, 'txt-full', resolveFileUrl);
 };
 
 const isImageFile = (file: File): boolean => imageMimeMatcher.test(file.type) || imageLinkMatcher.test(file.name);
@@ -320,6 +333,125 @@ const revokePreviewUrl = (previewUrl?: string): void => {
 };
 const releaseAttachmentPreviews = (items: IMessageAttachment[]): void => {
   items.forEach((item) => revokePreviewUrl(item.previewUrl));
+};
+
+const credentialMemoryCache = new Map<string, IChatUploadCredential>();
+
+const buildCredentialCacheKey = (sessionId: string, file: File): string =>
+  `${CHAT_CREDENTIAL_CACHE_PREFIX}${sessionId}:${file.name}:${file.size}:${file.lastModified}:${file.type}`;
+
+const extractAttachmentFileUrls = (content: string): string[] => {
+  const blocks = content.split(/\n{2,}/);
+  const urls: string[] = [];
+  blocks.forEach((block) => {
+    const trimmedBlock = block.trim();
+    if (!trimmedBlock) {
+      return;
+    }
+    const lines = trimmedBlock.split('\n');
+    const attachmentMatch = lines[0]?.match(attachmentTitleMatcher);
+    const fileUrl = (lines[1] ?? '').trim();
+    if (attachmentMatch && fileUrl) {
+      urls.push(fileUrl);
+    }
+  });
+  return urls;
+};
+
+const tryDecodeURIComponent = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+const extractObjectKeyFromFileUrl = (fileUrl: string): string | null => {
+  if (!fileUrl) {
+    return null;
+  }
+  try {
+    const parsed = fileUrl.startsWith('http://') || fileUrl.startsWith('https://')
+      ? new URL(fileUrl)
+      : new URL(fileUrl, window.location.origin);
+    const path = parsed.pathname || '';
+    if (!path || path === '/') {
+      return null;
+    }
+    const publicPrefix = '/api/files/chat/public/';
+    if (path.startsWith(publicPrefix)) {
+      return tryDecodeURIComponent(path.slice(publicPrefix.length));
+    }
+    return tryDecodeURIComponent(path.replace(/^\/+/, ''));
+  } catch {
+    return null;
+  }
+};
+
+const isCredentialUsable = (credential: IChatUploadCredential | null): credential is IChatUploadCredential => {
+  if (!credential) {
+    return false;
+  }
+  const nowInSeconds = Math.floor(Date.now() / 1000);
+  return credential.expiredTime - 30 > nowInSeconds;
+};
+
+const readCachedCredential = (cacheKey: string): IChatUploadCredential | null => {
+  const memoryCredential = credentialMemoryCache.get(cacheKey) ?? null;
+  if (isCredentialUsable(memoryCredential)) {
+    return memoryCredential;
+  }
+  credentialMemoryCache.delete(cacheKey);
+
+  const raw = sessionStorage.getItem(cacheKey);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as IChatUploadCredential;
+    if (!isCredentialUsable(parsed)) {
+      sessionStorage.removeItem(cacheKey);
+      return null;
+    }
+    credentialMemoryCache.set(cacheKey, parsed);
+    return parsed;
+  } catch {
+    sessionStorage.removeItem(cacheKey);
+    return null;
+  }
+};
+
+const saveCachedCredential = (cacheKey: string, credential: IChatUploadCredential): void => {
+  credentialMemoryCache.set(cacheKey, credential);
+  sessionStorage.setItem(cacheKey, JSON.stringify(credential));
+};
+
+const clearCachedCredential = (cacheKey: string): void => {
+  credentialMemoryCache.delete(cacheKey);
+  sessionStorage.removeItem(cacheKey);
+};
+
+const shouldRetryWithNewCredential = (error: unknown): boolean => {
+  const typed = error as {
+    code?: string;
+    errorCode?: string;
+    statusCode?: number;
+    status?: number;
+    message?: string;
+  };
+  const code = typed.code ?? typed.errorCode ?? '';
+  const statusCode = typed.statusCode ?? typed.status ?? 0;
+  const message = String(typed.message ?? '').toLowerCase();
+  return (
+    code === 'ExpiredToken' ||
+    code === 'SignatureDoesNotMatch' ||
+    code === 'AccessDenied' ||
+    statusCode === 403 ||
+    message.includes('expired') ||
+    message.includes('signature') ||
+    message.includes('accessdenied') ||
+    message.includes('status code 403')
+  );
 };
 
 const uploadToCosUsingCredential = async (file: File, credential: IChatUploadCredential): Promise<void> => {
@@ -362,6 +494,7 @@ const ChatPage = () => {
   const [attachments, setAttachments] = useState<IMessageAttachment[]>([]);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
+  const [signedImageUrlMap, setSignedImageUrlMap] = useState<Record<string, string>>({});
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const pendingReadSessionSet = useRef(new Set<string>());
@@ -504,7 +637,12 @@ const ChatPage = () => {
       if (!selectedSessionId || userId === null) {
         throw new Error('NO_SESSION');
       }
-      const payload = { sessionId: selectedSessionId, senderId: userId, content: messageContent };
+      const queryKey = ['chat-history', selectedSessionId, messagePageSize] as const;
+      const historyList = queryClient.getQueryData<IChatRenderMessage[]>(queryKey) ?? [];
+      const lastSeq = historyList.reduce((maxSeq, item) => {
+        return item.seq > maxSeq ? item.seq : maxSeq;
+      }, 0);
+      const payload = { sessionId: selectedSessionId, senderId: userId, content: messageContent, lastSeq };
       const client = clientRef.current;
       if (wsConnected && client.connected) {
         client.publish({
@@ -632,6 +770,75 @@ const ChatPage = () => {
 
   const messages = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (messages.length === 0) {
+      setSignedImageUrlMap({});
+      return () => {
+        cancelled = true;
+      };
+    }
+    const imageUrls = new Set<string>();
+    const objectKeySet = new Set<string>();
+    const objectKeyToRawUrls = new Map<string, string[]>();
+    messages.forEach((item) => {
+      extractAttachmentFileUrls(item.content)
+        .filter((url) => isImageLink(url))
+        .forEach((url) => {
+          imageUrls.add(url);
+          const objectKey = extractObjectKeyFromFileUrl(url);
+          if (!objectKey) {
+            return;
+          }
+          objectKeySet.add(objectKey);
+          const list = objectKeyToRawUrls.get(objectKey) ?? [];
+          list.push(url);
+          objectKeyToRawUrls.set(objectKey, list);
+        });
+    });
+    if (objectKeySet.size === 0) {
+      setSignedImageUrlMap({});
+      return () => {
+        cancelled = true;
+      };
+    }
+    (async () => {
+      try {
+        const payload = await apiPost<IChatFileBatchSignResult>('/api/files/chat/sign-urls', {
+          objectKeys: Array.from(objectKeySet),
+        });
+        if (cancelled) {
+          return;
+        }
+        const resolvedMap: Record<string, string> = {};
+        payload.items.forEach((item) => {
+          const rawUrls = objectKeyToRawUrls.get(item.objectKey) ?? [];
+          rawUrls.forEach((rawUrl) => {
+            resolvedMap[rawUrl] = item.signedUrl;
+          });
+        });
+        imageUrls.forEach((rawUrl) => {
+          if (!resolvedMap[rawUrl]) {
+            resolvedMap[rawUrl] = rawUrl;
+          }
+        });
+        setSignedImageUrlMap(resolvedMap);
+      } catch {
+        if (cancelled) {
+          return;
+        }
+        setSignedImageUrlMap({});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages]);
+
+  const resolveDisplayFileUrl = useCallback((url: string): string => {
+    return signedImageUrlMap[url] ?? url;
+  }, [signedImageUrlMap]);
+
   const markSessionReadIfNeeded = useCallback((session?: IResolvedSession) => {
     if (!session || session.unreadCount <= 0) {
       return;
@@ -656,23 +863,46 @@ const ChatPage = () => {
     markSessionReadIfNeeded(activeSession);
   }, [activeSession, markSessionReadIfNeeded]);
 
-  const uploadChatFile = async (file: File): Promise<IMessageAttachment | null> => {
+  const fetchUploadCredential = async (sessionId: string, file: File): Promise<IChatUploadCredential> => {
+    return apiPost<IChatUploadCredential>('/api/files/chat/upload-credential', {
+      sessionId,
+      fileName: file.name,
+      contentType: file.type || '',
+      fileSize: file.size,
+    });
+  };
+
+  const uploadChatFile = async (file: File, sessionId: string): Promise<IMessageAttachment | null> => {
     if (file.size > CHAT_FILE_MAX_SIZE) {
       messageApi.error(`文件 ${file.name} 超过 100MB，无法上传。`);
       return null;
     }
+    const cacheKey = buildCredentialCacheKey(sessionId, file);
     try {
-      const credential = await apiPost<IChatUploadCredential>('/api/files/chat/upload-credential', {
-        fileName: file.name,
-        contentType: file.type || '',
-        fileSize: file.size,
-      });
-      await uploadToCosUsingCredential(file, credential);
+      let credential = readCachedCredential(cacheKey);
+      if (!credential) {
+        credential = await fetchUploadCredential(sessionId, file);
+        saveCachedCredential(cacheKey, credential);
+      }
+      try {
+        await uploadToCosUsingCredential(file, credential);
+      } catch (cosError) {
+        if (!shouldRetryWithNewCredential(cosError)) {
+          throw cosError;
+        }
+        clearCachedCredential(cacheKey);
+        credential = await fetchUploadCredential(sessionId, file);
+        saveCachedCredential(cacheKey, credential);
+        await uploadToCosUsingCredential(file, credential);
+      }
+
       const result = await apiPost<IChatFileUploadResult>('/api/files/chat/commit', {
+        sessionId,
         tempObjectKey: credential.tempObjectKey,
         originalFileName: file.name,
         contentType: file.type || '',
       });
+      clearCachedCredential(cacheKey);
       const imageFile = isImageFile(file);
       return {
         id: createLocalMessageId(),
@@ -695,7 +925,7 @@ const ChatPage = () => {
     }
     setUploadingAttachment(true);
     try {
-      const uploaded = await Promise.all(files.map((file) => uploadChatFile(file)));
+      const uploaded = await Promise.all(files.map((file) => uploadChatFile(file, selectedSessionId)));
       const valid = uploaded.filter((item): item is IMessageAttachment => Boolean(item));
       if (valid.length > 0) {
         setAttachments((prev) => [...prev, ...valid]);
@@ -934,7 +1164,7 @@ const ChatPage = () => {
                                   {mine && item.clientState === 'failed' ? (
                                     <ExclamationCircleFilled className="admin-message-inline-status failed" title={item.errorMessage || '发送失败'} />
                                   ) : null}
-                                  <div className="admin-message-content-body">{renderMessageContent(item.content)}</div>
+                                  <div className="admin-message-content-body">{renderMessageContent(item.content, resolveDisplayFileUrl)}</div>
                                 </div>
                               </div>
                             </List.Item>

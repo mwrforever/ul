@@ -40,6 +40,7 @@ public class AppChatController {
         dto.setSessionId(request.getSessionId());
         dto.setSenderId(currentUserId);
         dto.setContent(request.getContent());
+        dto.setLastSeq(request.getLastSeq());
         return ApiResponseDTO.success(chatAppService.sendMessage(dto));
     }
 

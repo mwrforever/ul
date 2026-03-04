@@ -30,6 +30,9 @@ public final class ErrorMessageConstants {
     public static final String CHAT_CONTENT_REQUIRED = "\u64cd\u4f5c\u5931\u8d25";
     public static final String CHAT_CONTENT_TOO_LONG = "\u64cd\u4f5c\u5931\u8d25";
     public static final String CHAT_FILE_COMMIT_FAILED = "\u64cd\u4f5c\u5931\u8d25";
+    public static final String CHAT_FILE_COMMIT_PROCESSING = "\u64cd\u4f5c\u5931\u8d25";
+    public static final String CHAT_FILE_ASSET_NOT_FOUND = "\u64cd\u4f5c\u5931\u8d25";
+    public static final String CHAT_FILE_ASSET_NOT_COMMITTED = "\u64cd\u4f5c\u5931\u8d25";
     public static final String CHAT_FILE_SIGN_FAILED = "\u64cd\u4f5c\u5931\u8d25";
     public static final String CHAT_FILE_SIZE_EXCEEDED = "\u64cd\u4f5c\u5931\u8d25";
     public static final String CHAT_FILE_SIZE_REQUIRED = "\u64cd\u4f5c\u5931\u8d25";

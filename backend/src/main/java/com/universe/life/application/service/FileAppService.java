@@ -56,7 +56,7 @@ public class FileAppService {
     public FileUploadPolicyDTO createUploadPolicy(FileUploadPolicyRequestDTO requestDTO) {
         LocalDateTime expireAt = LocalDateTime.now().plusMinutes(UPLOAD_EXPIRE_MINUTES);
         String objectKey = buildObjectKey(requestDTO.getFileName());
-        String uploadHost = "https://" + cosStorageProperties.getBucket() + ".cos."
+        String uploadHost = "https://" + cosStorageProperties.getEffectiveFormalBucket() + ".cos."
                 + cosStorageProperties.getRegion() + ".myqcloud.com";
         String policyToken = sign(objectKey + "|" + expireAt);
         return new FileUploadPolicyDTO(uploadHost, objectKey, policyToken, expireAt);
@@ -65,7 +65,7 @@ public class FileAppService {
         String normalizedObjectKey = normalizeObjectKey(objectKey);
         LocalDateTime expireAt = LocalDateTime.now().plusMinutes(DOWNLOAD_EXPIRE_MINUTES);
         return new FileDownloadUrlDTO(
-                createSignedDownloadUrl(cosStorageProperties.getBucket(), normalizedObjectKey, expireAt),
+                createSignedDownloadUrl(cosStorageProperties.getEffectiveFormalBucket(), normalizedObjectKey, expireAt),
                 expireAt);
     }
     public AvatarUploadResultDTO uploadAvatar(MultipartFile file) {

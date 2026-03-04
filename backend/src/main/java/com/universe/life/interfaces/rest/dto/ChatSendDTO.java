@@ -12,6 +12,6 @@ public class ChatSendDTO {
     private Long senderId;
     @NotBlank
     private String content;
-
+    private Long lastSeq;
 }
 

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 public class ChatFileDomainService {
     private static final long CHAT_FILE_MAX_SIZE = 100L * 1024L * 1024L;
     private static final int CHAT_BATCH_SIGN_MAX = 50;
+    private static final int CHAT_SESSION_ID_MAX_LENGTH = 64;
     private static final String CHAT_TEMP_PREFIX = "chat-temp/";
     private static final String CHAT_FORMAL_PREFIX = "chat/";
     private static final DateTimeFormatter DAY_PATH_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
@@ -30,6 +31,17 @@ public class ChatFileDomainService {
         if (size > CHAT_BATCH_SIGN_MAX) {
             throw new BizException(400, ErrorMessageConstants.CHAT_BATCH_SIGN_LIMIT_EXCEEDED);
         }
+    }
+
+    public String normalizeSessionId(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new BizException(400, ErrorMessageConstants.CHAT_SESSION_REQUIRED);
+        }
+        String normalized = sessionId.trim();
+        if (normalized.length() > CHAT_SESSION_ID_MAX_LENGTH) {
+            throw new BizException(400, ErrorMessageConstants.CHAT_SESSION_ID_TOO_LONG);
+        }
+        return normalized;
     }
 
     public String normalizeObjectKey(String objectKey) {
@@ -56,7 +68,17 @@ public class ChatFileDomainService {
         if (originalName == null || originalName.isBlank()) {
             return "file";
         }
-        return originalName.replace("\\", "_").replace("/", "_");
+        String sanitized = originalName.trim()
+                .replace("\\", "_")
+                .replace("/", "_")
+                .replaceAll("\\s+", "_")
+                .replaceAll("[^A-Za-z0-9._-]", "_")
+                .replaceAll("_+", "_");
+        if (sanitized.isBlank()) {
+            return "file";
+        }
+        int maxLength = 120;
+        return sanitized.length() <= maxLength ? sanitized : sanitized.substring(0, maxLength);
     }
 
     public String resolveContentType(String contentType, String fallbackContentType) {

@@ -12,5 +12,6 @@ public class AppChatSendDTO {
     @NotBlank
     @Size(max = 10000)
     private String content;
+    private Long lastSeq;
 }
 
