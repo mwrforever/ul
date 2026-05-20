@@ -10,6 +10,7 @@ public record ChatSessionDTO(
         Long lastReadSeq,
         Integer unreadCount,
         String lastMessage,
-        LocalDateTime lastMessageTime) {
+        LocalDateTime lastMessageTime,
+        String customName) {
 }
 

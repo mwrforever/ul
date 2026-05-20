@@ -84,5 +84,14 @@ public class AdminChatController {
     public ApiResponseDTO<String> deleteSessionView(@PathVariable String sessionId, @RequestParam Long userId) {
         return ApiResponseDTO.success(chatAppService.deleteSessionView(sessionId, userId));
     }
+
+    @PostMapping("/sessions/{sessionId}/rename")
+    @PreAuthorize("@pms.hasPermission('CHAT_MANAGE')")
+    public ApiResponseDTO<String> renameSession(
+            @PathVariable String sessionId,
+            @RequestParam Long userId,
+            @RequestParam String customName) {
+        return ApiResponseDTO.success(chatAppService.setCustomName(sessionId, userId, customName));
+    }
 }
 

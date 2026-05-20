@@ -1239,9 +1239,11 @@ body {
 }
 
 .message-layout {
-  --message-scroll-height: 548px;
-  --message-panel-height: 680px;
+  --message-scroll-height: calc(100vh - 320px);
+  --message-panel-height: calc(100vh - 280px);
   --message-card-head-offset: 56px;
+  height: calc(100vh - 200px);
+  min-height: 400px;
 }
 
 .message-session-list {
@@ -1991,8 +1993,10 @@ body {
 
 @media (max-width: 992px) {
   .message-layout {
-    --message-scroll-height: 472px;
-    --message-panel-height: 600px;
+    --message-scroll-height: calc(100vh - 280px);
+    --message-panel-height: calc(100vh - 240px);
+    height: calc(100vh - 160px);
+    min-height: 400px;
   }
 
   .app-shop-subnav {
@@ -2035,8 +2039,10 @@ body {
 
 @media (max-width: 680px) {
   .message-layout {
-    --message-scroll-height: 396px;
-    --message-panel-height: 520px;
+    --message-scroll-height: calc(100vh - 260px);
+    --message-panel-height: calc(100vh - 220px);
+    height: calc(100vh - 140px);
+    min-height: 360px;
   }
 
   .mytb-hero {
@@ -2404,4 +2410,256 @@ body {
 
 .announcement-modal-user .ant-typography {
   color: #4d2b1b;
+}
+
+/* File Preview Modal Styles */
+.file-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-preview-title-icon {
+  font-size: 20px;
+  color: #d97706;
+}
+
+.file-preview-title-text {
+  font-weight: 600;
+  color: #462718;
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-preview-body {
+  min-height: 400px;
+  max-height: 70vh;
+  background: #fafafa;
+  position: relative;
+}
+
+.file-preview-image-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  max-height: 70vh;
+  padding: 20px;
+}
+
+.file-preview-image {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  transition: opacity 0.3s ease;
+}
+
+.file-preview-iframe-container,
+.file-preview-text-container {
+  width: 100%;
+  height: 70vh;
+  min-height: 400px;
+}
+
+.file-preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+
+.file-preview-pdf-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 400px;
+  max-height: 70vh;
+  padding: 20px;
+  background: #f5f5f5;
+  overflow-y: auto;
+}
+
+.file-preview-pdf-container .react-pdf__Document {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  background: white;
+}
+
+.file-preview-pdf-container .react-pdf__Page {
+  margin-bottom: 20px;
+}
+
+.file-preview-pdf-container .react-pdf__Page canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+
+.file-preview-pdf-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 12px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.file-preview-page-info {
+  font-size: 14px;
+  color: #666;
+}
+
+.file-preview-doc-container {
+  min-height: 400px;
+  max-height: 70vh;
+  padding: 24px;
+  background: #fff;
+  overflow-y: auto;
+}
+
+.file-preview-doc-content {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #333;
+}
+
+.file-preview-doc-content p {
+  margin: 0.5em 0;
+}
+
+.file-preview-doc-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+}
+
+.file-preview-doc-content td,
+.file-preview-doc-content th {
+  border: 1px solid #ddd;
+  padding: 8px;
+}
+
+.file-preview-loading,
+.file-preview-loading-overlay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
+.file-preview-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.9);
+  z-index: 10;
+}
+
+.file-preview-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  padding: 40px;
+}
+
+.file-preview-unsupported {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  padding: 40px;
+}
+
+.file-preview-unsupported-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.file-preview-icon-large {
+  font-size: 64px;
+  color: #d97706;
+  opacity: 0.6;
+}
+
+.file-preview-name {
+  font-weight: 500;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-preview-download-btn {
+  margin-top: 8px;
+}
+
+.file-preview-footer {
+  display: flex;
+  justify-content: center;
+  padding: 16px 24px;
+  border-top: 1px solid rgba(217, 119, 6, 0.12);
+  background: #fff;
+}
+
+/* Message Image Button for Preview */
+.message-image-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  transition: transform 0.2s ease;
+}
+
+.message-image-btn:hover {
+  transform: scale(1.02);
+}
+
+.message-image-btn:active {
+  transform: scale(0.98);
+}
+
+.message-file-card {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.message-file-card:hover {
+  border-color: rgba(217, 115, 50, 0.48);
+  background: rgba(255, 252, 246, 0.98);
+  box-shadow: 0 4px 12px rgba(118, 65, 30, 0.1);
+}
+
+/* MessageComposer attachment icon */
+.message-composer-attachment-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: rgba(255, 250, 243, 0.9);
+  border: 1px solid rgba(151, 96, 59, 0.16);
+}
+
+/* Session list message text ellipsis */
+.message-session-sub {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .message-session-sub {
+    max-width: 150px;
+  }
 }

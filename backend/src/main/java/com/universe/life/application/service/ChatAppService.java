@@ -91,7 +91,8 @@ public class ChatAppService {
                     view.getLastReadSeq(),
                     unread,
                     view.getLastMessage(),
-                    view.getLastMessageTime()));
+                    view.getLastMessageTime(),
+                    view.getCustomName()));
         }
         result.sort(Comparator
                 .comparing(ChatSessionDTO::topFlag, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -131,6 +132,14 @@ public class ChatAppService {
         view.setUpdateTime(LocalDateTime.now());
         chatSessionViewRepository.saveSessionView(view);
         return "deleted";
+    }
+
+    public String setCustomName(String sessionId, Long userId, String customName) {
+        ChatSessionViewEntity view = findOrInitSessionView(sessionId, userId);
+        view.setCustomName(customName);
+        view.setUpdateTime(LocalDateTime.now());
+        chatSessionViewRepository.saveSessionView(view);
+        return "custom name updated";
     }
 
     private void updateSessionViewsAfterMessage(ChatMessageEntity saved) {

@@ -1,12 +1,14 @@
 ﻿import { Button, Card, Descriptions, Form, Input, InputNumber, Modal, Space, Table, Tag, Typography, message } from 'antd';
+import { FileImageOutlined, FilePdfOutlined, FileWordOutlined, FileTextOutlined, FileOutlined, DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { apiGet, apiPost } from '../services/http';
 import RefreshButton from '../components/RefreshButton';
 import type { IAppeal, IPageResult } from '../types/api';
 import { formatYuan, normalizeYuanInput, yuanToFenString } from '../utils/money';
 import { appealStatusColor, appealStatusLabel } from '../utils/statusLabel';
+import FilePreviewModal from '../components/FilePreviewModal';
 
 interface IFilterForm {
   userId?: number;
@@ -27,7 +29,56 @@ interface ITransferForm {
   transferNote: string;
 }
 
-type ActionType = 'mediate' | 'settle' | 'transfer' | null;
+interface IContinueForm {
+  processNote: string;
+}
+
+type ActionType = 'mediate' | 'settle' | 'transfer' | 'continue' | null;
+
+interface ISignedUrlCache {
+  url: string;
+  signedUrl: string;
+  expireAt: string;
+}
+
+const getFileExt = (fileName: string): string => {
+  const source = fileName.split('?')[0];
+  const index = source.lastIndexOf('.');
+  if (index < 0) return '';
+  return source.slice(index + 1).toLowerCase();
+};
+
+const renderFileIcon = (ext: string) => {
+  if (ext === 'pdf') return <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: 20 }} />;
+  if (ext === 'doc' || ext === 'docx') return <FileWordOutlined style={{ color: '#1890ff', fontSize: 20 }} />;
+  if (ext === 'txt' || ext === 'md') return <FileTextOutlined style={{ color: '#52c41a', fontSize: 20 }} />;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) return <FileImageOutlined style={{ color: '#faad14', fontSize: 20 }} />;
+  return <FileOutlined style={{ color: '#8c8c8c', fontSize: 20 }} />;
+};
+
+const parseEvidenceUrls = (urls: string | null): string[] => {
+  if (!urls) return [];
+  try {
+    // 尝试解析为 JSON 数组
+    const parsed = JSON.parse(urls);
+    if (Array.isArray(parsed)) return parsed;
+    return [urls];
+  } catch {
+    // 如果不是 JSON，按逗号分隔
+    return urls.split(',').map(u => u.trim()).filter(Boolean);
+  }
+};
+
+const getFileNameFromUrl = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    const pathname = urlObj.pathname;
+    const fileName = pathname.substring(pathname.lastIndexOf('/') + 1);
+    return decodeURIComponent(fileName) || '未命名文件';
+  } catch {
+    return url.substring(url.lastIndexOf('/') + 1) || '未命名文件';
+  }
+};
 
 const appealTypeLabel = (type?: string): string => {
   if (!type) {
@@ -39,6 +90,8 @@ const appealTypeLabel = (type?: string): string => {
     PROGRESS_DISPUTE: '进度争议',
     DELIVERY_DISPUTE: '交付争议',
     OTHER: '其他',
+    SERVICE_DISPUTE: '服务争议',
+    AMOUNT_DISPUTE: '金额争议',
   };
   return map[type] ?? type;
 };
@@ -55,6 +108,7 @@ const AppealPage = () => {
   const [coordinationForm] = Form.useForm<ICoordinationForm>();
   const [settlementForm] = Form.useForm<ISettlementForm>();
   const [transferForm] = Form.useForm<ITransferForm>();
+  const [continueForm] = Form.useForm<IContinueForm>();
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
 
@@ -64,6 +118,9 @@ const AppealPage = () => {
   const [activeAppeal, setActiveAppeal] = useState<IAppeal | null>(null);
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; type: 'image' | 'pdf' | 'doc' | 'txt' | 'unknown' } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [signedUrlCache, setSignedUrlCache] = useState<Map<string, ISignedUrlCache>>(new Map());
 
   const currentStaffUserId = Number(localStorage.getItem('userId') ?? 0) || undefined;
 
@@ -151,6 +208,43 @@ const AppealPage = () => {
     onError: (error: unknown) => messageApi.error(error instanceof Error ? error.message : '客服转接失败'),
   });
 
+  const continueMutation = useMutation({
+    mutationFn: async (values: IContinueForm): Promise<void> => {
+      console.log('continueMutation called', { activeAppeal, currentStaffUserId, values });
+      if (!activeAppeal) {
+        throw new Error('请选择申诉记录');
+      }
+      const assignedStaffUserId = activeAppeal.assignedStaffUserId ?? currentStaffUserId;
+      console.log('assignedStaffUserId', assignedStaffUserId);
+      if (!assignedStaffUserId) {
+        throw new Error('该申诉尚未分配客服，无法继续原流程');
+      }
+      const payload = {
+        appealId: activeAppeal.id,
+        staffUserId: assignedStaffUserId,
+        processNote: values.processNote,
+      };
+      console.log('Sending payload:', payload);
+      try {
+        await apiPost(`/api/admin/appeals/${activeAppeal.id}/continue`, payload);
+      } catch (error) {
+        console.error('API error:', error);
+        throw error;
+      }
+    },
+    onSuccess: async () => {
+      messageApi.success('已继续原流程');
+      setActionType(null);
+      setActiveAppeal(null);
+      continueForm.resetFields();
+      await refreshAppeals();
+    },
+    onError: (error: unknown) => {
+      console.error('continueMutation error:', error);
+      messageApi.error(error instanceof Error ? error.message : '继续原流程失败');
+    },
+  });
+
   const openActionModal = (appeal: IAppeal, type: Exclude<ActionType, null>) => {
     setActiveAppeal(appeal);
     setActionType(type);
@@ -163,6 +257,9 @@ const AppealPage = () => {
         processNote: '',
       });
     }
+    if (type === 'continue') {
+      continueForm.setFieldsValue({ processNote: '' });
+    }
   };
 
   const handleCoordinate = async (processResult: 'ACCEPT' | 'REJECT') => {
@@ -172,6 +269,81 @@ const AppealPage = () => {
 
   const dataSource = useMemo(() => appealQuery.data?.records ?? [], [appealQuery.data]);
   const total = appealQuery.data?.total ?? 0;
+
+  // 从 URL 提取 objectKey
+  const extractObjectKey = useCallback((url: string): string | null => {
+    if (!url) return null;
+    try {
+      const parsed = url.startsWith('http://') || url.startsWith('https://')
+        ? new URL(url)
+        : new URL(url, window.location.origin);
+      const path = parsed.pathname || '';
+      // 尝试从路径中提取 objectKey
+      const match = path.match(/\/([^/]+\/(?:avatar|chat|appeal)\/[^?]+)/);
+      if (match) {
+        return decodeURIComponent(match[1]);
+      }
+      return decodeURIComponent(path.replace(/^\/+/, ''));
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // 获取签名 URL（带缓存）
+  const fetchSignedUrl = useCallback(async (fileUrl: string): Promise<string> => {
+    const cached = signedUrlCache.get(fileUrl);
+    if (cached && new Date(cached.expireAt) > new Date()) {
+      return cached.signedUrl;
+    }
+    const objectKey = extractObjectKey(fileUrl);
+    if (!objectKey) {
+      return fileUrl;
+    }
+    try {
+      const result = await apiPost<{ url: string; expireAt: string }>('/api/files/chat/sign-url', {
+        objectKey,
+      });
+      if (result?.url) {
+        setSignedUrlCache((prev) => new Map(prev).set(fileUrl, { url: fileUrl, signedUrl: result.url, expireAt: result.expireAt }));
+        return result.url;
+      }
+      return fileUrl;
+    } catch (error) {
+      console.error('获取签名URL失败:', error);
+      return fileUrl;
+    }
+  }, [extractObjectKey, signedUrlCache]);
+
+  // 打开文件预览
+  const handlePreview = useCallback(async (url: string, fileName: string) => {
+    const ext = getFileExt(fileName).toLowerCase();
+    let type: 'image' | 'pdf' | 'doc' | 'txt' | 'unknown' = 'unknown';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+      type = 'image';
+    } else if (ext === 'pdf') {
+      type = 'pdf';
+    } else if (['doc', 'docx'].includes(ext)) {
+      type = 'doc';
+    } else if (['txt', 'md'].includes(ext)) {
+      type = 'txt';
+    }
+    const signedUrl = await fetchSignedUrl(url);
+    setPreviewFile({ url: signedUrl, name: fileName, type });
+    setPreviewOpen(true);
+  }, [fetchSignedUrl]);
+
+  // 下载文件
+  const handleDownload = useCallback(async (url: string, fileName: string) => {
+    const signedUrl = await fetchSignedUrl(url);
+    const link = document.createElement('a');
+    link.href = signedUrl;
+    link.download = fileName;
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    messageApi.success('开始下载');
+  }, [fetchSignedUrl, messageApi]);
 
   const columns: ColumnsType<IAppeal> = [
     { title: '申诉ID', dataIndex: 'id', width: 90 },
@@ -196,6 +368,9 @@ const AppealPage = () => {
           ) : null}
           {row.status === 'PROCESSING' ? (
             <Button size="small" type="primary" onClick={() => openActionModal(row, 'settle')}>判定实付</Button>
+          ) : null}
+          {row.status === 'PROCESSING' ? (
+            <Button size="small" onClick={() => openActionModal(row, 'continue')}>恢复履约</Button>
           ) : null}
           {row.status === 'PROCESSING' ? (
             <Button size="small" onClick={() => openActionModal(row, 'transfer')}>转接</Button>
@@ -284,6 +459,61 @@ const AppealPage = () => {
               <Descriptions.Item label="申诉原因" span={2}>{activeAppeal.reason || '-'}</Descriptions.Item>
             </Descriptions>
 
+            {(() => {
+              const evidenceUrls = parseEvidenceUrls(activeAppeal.evidenceUrls);
+              if (evidenceUrls.length === 0) return null;
+              return (
+                <div style={{ marginTop: 8 }}>
+                  <Typography.Text strong>证据附件：</Typography.Text>
+                  <div style={{ marginTop: 8 }}>
+                    {evidenceUrls.map((url, index) => {
+                      const fileName = getFileNameFromUrl(url);
+                      const ext = getFileExt(fileName);
+                      return (
+                        <div
+                          key={index}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            padding: '8px 12px',
+                            marginBottom: 8,
+                            background: '#f5f5f5',
+                            borderRadius: 4,
+                          }}
+                        >
+                          {renderFileIcon(ext)}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <Typography.Text ellipsis={{ tooltip: fileName }} style={{ display: 'block' }}>
+                              {fileName}
+                            </Typography.Text>
+                          </div>
+                          <Space>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<EyeOutlined />}
+                              onClick={() => handlePreview(url, fileName)}
+                            >
+                              预览
+                            </Button>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<DownloadOutlined />}
+                              onClick={() => handleDownload(url, fileName)}
+                            >
+                              下载
+                            </Button>
+                          </Space>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             <Form<ICoordinationForm> form={coordinationForm} layout="vertical">
               <Form.Item
                 name="processNote"
@@ -357,24 +587,36 @@ const AppealPage = () => {
       </Modal>
 
       <Modal
-        title={activeAppeal ? `转接申诉 #${activeAppeal.id}` : '转接申诉'}
-        open={actionType === 'transfer'}
+        title={activeAppeal ? `恢复履约 #${activeAppeal.id}` : '恢复履约'}
+        open={actionType === 'continue'}
         onCancel={() => setActionType(null)}
-        confirmLoading={transferMutation.isPending}
+        confirmLoading={continueMutation.isPending}
         onOk={async () => {
-          const values = await transferForm.validateFields();
-          transferMutation.mutate(values);
+          const values = await continueForm.validateFields();
+          continueMutation.mutate(values);
         }}
       >
-        <Form<ITransferForm> form={transferForm} layout="vertical">
-          <Form.Item name="toStaffUserId" label="转接客服员工ID" rules={[{ required: true, message: '请输入新客服员工ID' }]}>
-            <InputNumber min={1} style={{ width: '100%' }} />
+        <Form<IContinueForm> form={continueForm} layout="vertical">
+          <Form.Item label="订单ID">
+            <Input value={activeAppeal?.orderId} readOnly />
           </Form.Item>
-          <Form.Item name="transferNote" label="转接备注" rules={[{ required: true, message: '请输入转接备注' }]}>
-            <Input.TextArea rows={3} />
+          <Form.Item
+            name="processNote"
+            label="处理说明"
+            rules={[{ required: true, message: '请输入处理说明' }]}
+          >
+            <Input.TextArea rows={3} maxLength={300} showCount placeholder="请输入恢复履约的原因" />
           </Form.Item>
         </Form>
       </Modal>
+      <FilePreviewModal
+        open={previewOpen}
+        file={previewFile}
+        onClose={() => {
+          setPreviewOpen(false);
+          setPreviewFile(null);
+        }}
+      />
     </div>
   );
 };

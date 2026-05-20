@@ -1,6 +1,6 @@
 ﻿import { memo, useRef, useState } from 'react';
 import { Button, Input, Space, Tag, Typography } from 'antd';
-import { InboxOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons';
+import { FileImageOutlined, FileOutlined, FilePdfOutlined, FileTextOutlined, FileWordOutlined, InboxOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons';
 
 export interface IMessageAttachment {
   id: string;
@@ -24,6 +24,31 @@ interface IMessageComposerProps {
   disabled?: boolean;
   maxLength?: number;
 }
+
+const getFileExt = (fileName: string): string => {
+  const source = fileName.split('?')[0];
+  const index = source.lastIndexOf('.');
+  if (index < 0) {
+    return '';
+  }
+  return source.slice(index + 1).toLowerCase();
+};
+
+const renderFileIcon = (ext: string) => {
+  if (ext === 'pdf') {
+    return <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: 24 }} />;
+  }
+  if (ext === 'doc' || ext === 'docx') {
+    return <FileWordOutlined style={{ color: '#1890ff', fontSize: 24 }} />;
+  }
+  if (ext === 'txt' || ext === 'md') {
+    return <FileTextOutlined style={{ color: '#52c41a', fontSize: 24 }} />;
+  }
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return <FileImageOutlined style={{ color: '#faad14', fontSize: 24 }} />;
+  }
+  return <FileOutlined style={{ color: '#8c8c8c', fontSize: 24 }} />;
+};
 
 const formatFileSize = (size: number): string => {
   if (size < 1024) {
@@ -128,11 +153,13 @@ const MessageComposer = ({
               >
                 ×
               </button>
-              {item.isImage && item.previewUrl ? (
-                <img src={item.previewUrl} alt={item.fileName} className="message-composer-attachment-thumb" />
-              ) : (
-                <Tag className="message-composer-attachment-tag">附件</Tag>
-              )}
+              {(() => {
+                const ext = getFileExt(item.fileName);
+                if (item.isImage && item.previewUrl) {
+                  return <img src={item.previewUrl} alt={item.fileName} className="message-composer-attachment-thumb" />;
+                }
+                return <div className="message-composer-attachment-icon">{renderFileIcon(ext)}</div>;
+              })()}
               <div className="message-composer-attachment-meta">
                 <Typography.Text ellipsis={{ tooltip: item.fileName }}>
                   {item.fileName}

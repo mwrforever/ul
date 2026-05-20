@@ -93,5 +93,11 @@ public class AppChatController {
         Long currentUserId = securityUserContext.requireUserId();
         return ApiResponseDTO.success(chatAppService.deleteSessionView(sessionId, currentUserId));
     }
+
+    @PostMapping("/sessions/{sessionId}/rename")
+    public ApiResponseDTO<String> renameSession(@PathVariable String sessionId, @RequestParam String customName) {
+        Long currentUserId = securityUserContext.requireUserId();
+        return ApiResponseDTO.success(chatAppService.setCustomName(sessionId, currentUserId, customName));
+    }
 }
 

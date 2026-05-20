@@ -288,6 +288,7 @@ CREATE TABLE IF NOT EXISTS `universe_life_chat_session_view` (
   `last_message` text COMMENT 'last message summary',
   `last_message_time` datetime DEFAULT NULL COMMENT 'last message time',
   `deleted_view` tinyint NOT NULL DEFAULT '0' COMMENT 'view deleted flag(0 no,1 yes)',
+  `custom_name` varchar(128) DEFAULT NULL COMMENT 'custom session name',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'update time',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'logic delete flag',
@@ -297,6 +298,23 @@ CREATE TABLE IF NOT EXISTS `universe_life_chat_session_view` (
   KEY `idx_universe_life_chat_session_view_user_id` (`user_id`),
   KEY `idx_universe_life_chat_session_view_update_time` (`update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='chat session user view';
+
+-- Backward-compatible patch for custom_name column in existing databases
+SET @chat_session_custom_name_col_exists := (
+  SELECT COUNT(1)
+  FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'universe_life_chat_session_view'
+    AND COLUMN_NAME = 'custom_name'
+);
+SET @chat_session_custom_name_col_sql := IF(
+  @chat_session_custom_name_col_exists = 0,
+  'ALTER TABLE `universe_life_chat_session_view` ADD COLUMN `custom_name` varchar(128) DEFAULT NULL COMMENT ''custom session name'' AFTER `deleted_view`',
+  'SELECT 1'
+);
+PREPARE stmt_chat_session_custom_name_col FROM @chat_session_custom_name_col_sql;
+EXECUTE stmt_chat_session_custom_name_col;
+DEALLOCATE PREPARE stmt_chat_session_custom_name_col;
 
 CREATE TABLE IF NOT EXISTS `universe_life_common_notification` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'primary id',

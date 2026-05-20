@@ -190,6 +190,7 @@ export interface IChatSession {
   unreadCount: number;
   lastMessage: string | null;
   lastMessageTime: string | null;
+  customName?: string;
 }
 
 export interface IChatMessage {

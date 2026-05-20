@@ -4,11 +4,13 @@ import {
   Alert,
   Avatar,
   Badge,
+  Button,
   Card,
   Col,
   Empty,
   Input,
   List,
+  Modal,
   Row,
   Segmented,
   Space,
@@ -19,7 +21,10 @@ import {
 } from 'antd';
 import {
   DownloadOutlined,
+  EditOutlined,
   ExclamationCircleFilled,
+  CloseOutlined,
+  CheckOutlined,
   FileImageOutlined,
   FileOutlined,
   FilePdfOutlined,
@@ -33,9 +38,11 @@ import { useSearchParams } from 'react-router-dom';
 import COS from 'cos-js-sdk-v5';
 import MessageComposer, { type IMessageAttachment } from '../components/ui/MessageComposer';
 import PageSkeleton from '../components/ui/PageSkeleton';
+import FilePreviewModal, { type IPreviewFile, type PreviewFileType } from '../components/FilePreviewModal';
+import { SessionRenameModal, SessionDeleteConfirm, SessionActionsMenu } from '../components/session';
 import { apiGet, apiPost, parseApiError } from '../services/http';
 import { createChatClient } from '../services/ws';
-import type { IChatFileUploadResult, IChatMessage, IChatSession, IChatUploadCredential, ITask } from '../types';
+import type { IChatFileUploadResult, IChatMessage, IChatSession, ITask, IChatUploadCredential } from '../types';
 
 type ChatClientState = 'pending' | 'failed';
 
@@ -80,7 +87,12 @@ const imageLinkMatcher = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
 const imageMimeMatcher = /^image\//i;
 const TIMESTAMP_BREAK_MS = 30 * 60 * 1000;
 
-const resolveSessionTitle = (sessionId: string, taskTitleMap: Map<number, string>): string => {
+const resolveSessionTitle = (session: IChatSession, taskTitleMap: Map<number, string>): string => {
+  // 优先使用自定义名称
+  if (session.customName) {
+    return session.customName;
+  }
+  const sessionId = session.sessionId;
   const taskMatch = sessionId.match(taskSessionMatcher);
   if (taskMatch) {
     const taskId = Number(taskMatch[1] ?? taskMatch[2]);
@@ -135,6 +147,22 @@ const getFileExt = (fileName: string, fileUrl: string): string => {
   return source.slice(index + 1).toLowerCase();
 };
 
+const getPreviewFileType = (ext: string): PreviewFileType => {
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return 'image';
+  }
+  if (ext === 'pdf') {
+    return 'pdf';
+  }
+  if (ext === 'txt' || ext === 'md') {
+    return 'txt';
+  }
+  if (ext === 'doc' || ext === 'docx') {
+    return 'doc';
+  }
+  return 'unknown';
+};
+
 const renderFileIcon = (ext: string): ReactNode => {
   if (ext === 'pdf') {
     return <FilePdfOutlined />;
@@ -185,7 +213,11 @@ const renderLinkText = (content: string, keyPrefix: string, resolveFileUrl?: (ur
   return nodes.length > 0 ? nodes : renderTextWithBreak(content, 'txt-full');
 };
 
-const renderMessageContent = (content: string, resolveFileUrl?: (url: string) => string): ReactNode[] => {
+const renderMessageContent = (
+  content: string,
+  resolveFileUrl?: (url: string) => string,
+  onPreview?: (url: string, name: string) => void,
+): ReactNode[] => {
   const blocks = content.split(/\n{2,}/);
   const nodes: ReactNode[] = [];
 
@@ -202,15 +234,25 @@ const renderMessageContent = (content: string, resolveFileUrl?: (url: string) =>
       const fileName = attachmentMatch[1].trim() || '附件';
       if (isImageLink(resolvedFileUrl)) {
         nodes.push(
-          <a key={`img-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer" className="message-image-link">
+          <button
+            key={`img-${index}`}
+            type="button"
+            className="message-image-btn"
+            onClick={() => onPreview?.(fileUrl, fileName)}
+          >
             <img src={resolvedFileUrl} alt={fileName} className="message-content-image" />
-          </a>,
+          </button>,
         );
         return;
       }
       const ext = getFileExt(fileName, resolvedFileUrl);
       nodes.push(
-        <a key={`file-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer" className="message-file-card">
+        <button
+          key={`file-${index}`}
+          type="button"
+          className="message-file-card"
+          onClick={() => onPreview?.(fileUrl, fileName)}
+        >
           <span className="message-file-icon">{renderFileIcon(ext)}</span>
           <span className="message-file-info">
             <Typography.Text className="message-file-name" ellipsis={{ tooltip: fileName }}>
@@ -224,7 +266,7 @@ const renderMessageContent = (content: string, resolveFileUrl?: (url: string) =>
             <DownloadOutlined />
             下载
           </span>
-        </a>,
+        </button>,
       );
       return;
     }
@@ -413,12 +455,23 @@ const MessagesPage = () => {
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [signedImageUrlMap, setSignedImageUrlMap] = useState<Record<string, string>>({});
+  const [previewFile, setPreviewFile] = useState<IPreviewFile | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Session action modals state
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
+  const [renameTargetSession, setRenameTargetSession] = useState<IResolvedSession | null>(null);
+  const [renameInputValue, setRenameInputValue] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteTargetSession, setDeleteTargetSession] = useState<IResolvedSession | null>(null);
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const token = localStorage.getItem('accessToken') ?? '';
   const userId = Number(localStorage.getItem('userId') ?? 0);
   const pendingReadSessionSet = useRef(new Set<string>());
   const clientRef = useRef(createChatClient(token));
+  const chatBodyRef = useRef<HTMLDivElement>(null);
+  const shouldScrollToBottomRef = useRef(true);
 
   const sessionQuery = useQuery({
     queryKey: ['app-chat-sessions'],
@@ -445,7 +498,7 @@ const MessagesPage = () => {
   const resolvedSessions = useMemo<IResolvedSession[]>(() => {
     return sessions.map((item) => ({
       ...item,
-      resolvedTitle: resolveSessionTitle(item.sessionId, taskTitleMap),
+      resolvedTitle: resolveSessionTitle(item, taskTitleMap),
       lastMessageLower: (item.lastMessage ?? '').toLowerCase(),
     }));
   }, [sessions, taskTitleMap]);
@@ -495,6 +548,8 @@ const MessagesPage = () => {
       releaseAttachmentPreviews(prev);
       return [];
     });
+    // Reset scroll flag when switching sessions
+    shouldScrollToBottomRef.current = true;
   }, [activeSessionId]);
 
   const activeSession = useMemo(
@@ -741,6 +796,25 @@ const MessagesPage = () => {
   const messages = messageQuery.data ?? [];
   const historyErrorMessage = messageQuery.isError ? parseApiError(messageQuery.error, '消息记录加载失败，请稍后重试。') : '';
 
+  // Auto-scroll to bottom when messages load or new messages arrive
+  useEffect(() => {
+    if (messages.length > 0 && chatBodyRef.current && shouldScrollToBottomRef.current) {
+      const container = chatBodyRef.current;
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages]);
+
+  // Scroll to bottom when new message is sent (optimistic update)
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1];
+    if (lastMessage?.senderId === userId && lastMessage?.clientState === 'pending') {
+      if (chatBodyRef.current) {
+        const container = chatBodyRef.current;
+        container.scrollTop = container.scrollHeight;
+      }
+    }
+  }, [messages, userId]);
+
   useEffect(() => {
     let cancelled = false;
     if (messages.length === 0) {
@@ -871,6 +945,135 @@ const MessagesPage = () => {
     }
   };
 
+  const topMutation = useMutation({
+    mutationFn: async (params: { sessionId: string; topFlag: number }) =>
+      apiPost(`/api/app/chat/sessions/${encodeURIComponent(params.sessionId)}/top?topFlag=${params.topFlag}`),
+    onSuccess: async () => {
+      messageApi.success('操作成功');
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] });
+    },
+    onError: (error) => {
+      messageApi.error(parseApiError(error, '操作失败'));
+    },
+  });
+
+  const muteMutation = useMutation({
+    mutationFn: async (params: { sessionId: string; muteFlag: number }) =>
+      apiPost(`/api/app/chat/sessions/${encodeURIComponent(params.sessionId)}/mute?muteFlag=${params.muteFlag}`),
+    onSuccess: async () => {
+      messageApi.success('操作成功');
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] });
+    },
+    onError: (error) => {
+      messageApi.error(parseApiError(error, '操作失败'));
+    },
+  });
+
+  const deleteViewMutation = useMutation({
+    mutationFn: async (sessionId: string) =>
+      apiPost(`/api/app/chat/sessions/${encodeURIComponent(sessionId)}/delete-view`, {}),
+    onSuccess: async () => {
+      messageApi.success('会话已删除');
+      if (activeSessionId) {
+        setActiveSessionId('');
+      }
+      await queryClient.invalidateQueries({ queryKey: ['app-chat-sessions'] });
+    },
+    onError: (error) => {
+      messageApi.error(parseApiError(error, '删除失败'));
+    },
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: async (params: { sessionId: string; customName: string }) =>
+      apiPost(`/api/app/chat/sessions/${encodeURIComponent(params.sessionId)}/rename?customName=${encodeURIComponent(params.customName)}`),
+    onSuccess: async (_, { sessionId, customName }) => {
+      messageApi.success('会话已重命名');
+      // 立即更新缓存并强制重新获取
+      queryClient.setQueryData<IChatSession[]>(['app-chat-sessions'], (old = []) =>
+        old.map((item) =>
+          item.sessionId === sessionId ? { ...item, customName } : item
+        )
+      );
+      // 强制立即重新获取确保数据一致性
+      await queryClient.refetchQueries({ queryKey: ['app-chat-sessions'], type: 'active' });
+    },
+    onError: (error) => {
+      messageApi.error(parseApiError(error, '重命名失败'));
+    },
+  });
+
+  const handleRename = (session: IResolvedSession | IChatSession) => {
+    const resolvedSession = session as IResolvedSession;
+    setRenameTargetSession(resolvedSession);
+    setRenameInputValue(resolvedSession.customName || resolvedSession.resolvedTitle || '');
+    setRenameError(null);
+    setRenameModalOpen(true);
+  };
+
+  const handleConfirmRename = async (newName: string) => {
+    if (!renameTargetSession) return;
+    try {
+      await renameMutation.mutateAsync({ sessionId: renameTargetSession.sessionId, customName: newName });
+      setRenameModalOpen(false);
+      setRenameTargetSession(null);
+    } catch {
+      // 错误已在 mutation onError 中处理，保持模态框打开以便重试
+    }
+  };
+
+  const handleCancelRename = () => {
+    setRenameModalOpen(false);
+    setRenameTargetSession(null);
+    setRenameInputValue('');
+    setRenameError(null);
+  };
+
+  const handleDelete = (session: IResolvedSession | IChatSession) => {
+    setDeleteTargetSession(session as IResolvedSession);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTargetSession) return;
+    try {
+      await deleteViewMutation.mutateAsync(deleteTargetSession.sessionId);
+      setDeleteModalOpen(false);
+      setDeleteTargetSession(null);
+    } catch {
+      // 错误已在 mutation onError 中处理，保持模态框打开以便重试
+    }
+  };
+
+  const handleCancelDelete = () => {
+    setDeleteModalOpen(false);
+    setDeleteTargetSession(null);
+  };
+
+  const handleToggleTop = (session: IResolvedSession) => {
+    topMutation.mutate({ sessionId: session.sessionId, topFlag: session.topFlag === 1 ? 0 : 1 });
+  };
+
+  const handleToggleMute = (session: IResolvedSession) => {
+    muteMutation.mutate({ sessionId: session.sessionId, muteFlag: session.muteFlag === 1 ? 0 : 1 });
+  };
+
+  const handleMarkRead = (session: IResolvedSession) => {
+    markReadMutation.mutate({ sessionId: session.sessionId });
+  };
+
+  const handleOpenPreview = useCallback((fileUrl: string, fileName: string) => {
+    const ext = getFileExt(fileName, fileUrl);
+    const type = getPreviewFileType(ext);
+    setPreviewFile({ url: fileUrl, name: fileName, type });
+    setPreviewOpen(true);
+  }, []);
+
+  const handleClosePreview = useCallback(() => {
+    setPreviewOpen(false);
+    setTimeout(() => setPreviewFile(null), 200);
+  }, []);
+
   const handleChatScroll = (event: UIEvent<HTMLElement>) => {
     const target = event.currentTarget;
     const remain = target.scrollHeight - target.scrollTop - target.clientHeight;
@@ -883,6 +1086,7 @@ const MessagesPage = () => {
   return (
     <>
       {contextHolder}
+      <FilePreviewModal open={previewOpen} file={previewFile} onClose={handleClosePreview} />
       <Row gutter={[16, 16]} className="message-layout">
         <Col xs={24} lg={9} xl={8}>
           <Card title="消息会话" className="message-panel card-appear message-panel-fixed message-module-card">
@@ -926,16 +1130,32 @@ const MessagesPage = () => {
                         setActiveSessionId(item.sessionId);
                         markSessionReadIfNeeded(item);
                       }}
+                      actions={[
+                        <SessionActionsMenu
+                          key="actions"
+                          session={item}
+                          onRename={handleRename}
+                          onDelete={handleDelete}
+                          onMarkRead={handleMarkRead}
+                          onToggleTop={handleToggleTop}
+                          onToggleMute={handleToggleMute}
+                          loading={markReadMutation.isPending || topMutation.isPending || muteMutation.isPending || deleteViewMutation.isPending}
+                        />,
+                      ]}
                     >
                       <Space style={{ width: '100%' }} align="start">
                         <Avatar className="message-session-avatar" size={38} icon={<MessageOutlined />} />
-                        <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                        <Space direction="vertical" size={2} style={{ width: '100%', maxWidth: 'calc(100% - 50px)' }}>
                           <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                             <Typography.Text strong>{item.resolvedTitle}</Typography.Text>
                             {item.unreadCount > 0 ? <Badge count={item.unreadCount} /> : null}
                           </Space>
-                          <Typography.Text className="message-session-sub" ellipsis>
-                            {item.lastMessage || '暂无消息'}
+                          <Typography.Text style={{ maxWidth: '100%' }} ellipsis={{ tooltip: item.lastMessage }}>
+                            {item.lastMessage
+                              ? item.lastMessage.length > 30
+                                ? `${item.lastMessage.slice(0, 30)}...`
+                                : item.lastMessage
+                              : '暂无消息'}
                           </Typography.Text>
                           <Space size={6}>
                             {item.topFlag === 1 ? <Tag color="gold">置顶</Tag> : null}
@@ -969,13 +1189,23 @@ const MessagesPage = () => {
                       </div>
                     </Space>
                     <Space>
+                      <SessionActionsMenu
+                        session={activeSession}
+                        onRename={handleRename}
+                        onDelete={handleDelete}
+                        onMarkRead={handleMarkRead}
+                        onToggleTop={handleToggleTop}
+                        onToggleMute={handleToggleMute}
+                        loading={markReadMutation.isPending || topMutation.isPending || muteMutation.isPending || deleteViewMutation.isPending}
+                        size="middle"
+                      />
                       {activeSession.unreadCount > 0 ? <Tag color="orange">未读 {activeSession.unreadCount}</Tag> : <Tag color="green">已读</Tag>}
                       {activeSession.muteFlag === 1 ? <Tag>免打扰</Tag> : null}
                     </Space>
                   </Space>
                 </div>
 
-                <div className="message-chat-body message-chat-body-fixed" onScroll={handleChatScroll}>
+                <div className="message-chat-body message-chat-body-fixed" ref={chatBodyRef} onScroll={handleChatScroll}>
                   {messageQuery.isLoading ? <PageSkeleton rows={6} /> : null}
                   {messageQuery.isError ? (
                     <Alert
@@ -1024,7 +1254,7 @@ const MessagesPage = () => {
                                       onClick={() => void retryFailedMessage(item)}
                                     />
                                   ) : null}
-                                  <div className="message-content-body">{renderMessageContent(item.content, resolveDisplayFileUrl)}</div>
+                                  <div className="message-content-body">{renderMessageContent(item.content, resolveDisplayFileUrl, handleOpenPreview)}</div>
                                 </div>
                               </div>
                             </List.Item>
@@ -1056,10 +1286,163 @@ const MessagesPage = () => {
           </Card>
         </Col>
       </Row>
+      <Modal
+        title={
+          <div style={{ textAlign: 'center' }}>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                margin: '0 auto 16px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <EditOutlined style={{ fontSize: 28, color: '#ffffff' }} />
+            </div>
+            <Typography.Title level={5} style={{ margin: 0, color: '#1e1b4b', fontWeight: 600 }}>
+              重命名会话
+            </Typography.Title>
+          </div>
+        }
+        open={renameModalOpen}
+        onCancel={handleCancelRename}
+        centered
+        width={420}
+        closable={false}
+        maskClosable={!renameMutation.isPending}
+        keyboard={!renameMutation.isPending}
+        destroyOnClose={true}
+        footer={
+          <Space style={{ width: '100%', justifyContent: 'center', padding: '0 0 24px' }}>
+            <Button
+              onClick={handleCancelRename}
+              disabled={renameMutation.isPending}
+              icon={<CloseOutlined />}
+            >
+              取消
+            </Button>
+            <Button
+              type="primary"
+              onClick={async () => {
+                const trimmed = renameInputValue.trim();
+                if (!trimmed) {
+                  setRenameError('会话名称不能为空');
+                  return;
+                }
+                if (trimmed.length > 50) {
+                  setRenameError('会话名称不能超过50个字符');
+                  return;
+                }
+                const currentName = renameTargetSession?.customName || renameTargetSession?.resolvedTitle || '';
+                if (trimmed === currentName) {
+                  handleCancelRename();
+                  return;
+                }
+                if (renameTargetSession) {
+                  try {
+                    await renameMutation.mutateAsync({ sessionId: renameTargetSession.sessionId, customName: trimmed });
+                    handleCancelRename();
+                  } catch {
+                    // 错误已在 mutation onError 中处理
+                  }
+                }
+              }}
+              loading={renameMutation.isPending}
+              disabled={!renameInputValue.trim() || renameInputValue.trim() === (renameTargetSession?.customName || renameTargetSession?.resolvedTitle || '')}
+              icon={<CheckOutlined />}
+              style={{
+                background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+                border: 'none',
+              }}
+            >
+              确认
+            </Button>
+          </Space>
+        }
+      >
+        <div style={{ padding: '0 24px' }}>
+          <div
+            style={{
+              background: '#f5f3ff',
+              borderRadius: 12,
+              padding: '12px 16px',
+              marginBottom: 20,
+              border: '1px solid #ddd6fe',
+              textAlign: 'center',
+            }}
+          >
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 4, color: '#8b5cf6' }}>
+              当前名称
+            </Typography.Text>
+            <Typography.Text style={{ display: 'block', fontSize: 14, color: '#4c1d95', fontWeight: 500 }} ellipsis>
+              {renameTargetSession?.customName || renameTargetSession?.resolvedTitle || ''}
+            </Typography.Text>
+          </div>
+
+          <div style={{ marginBottom: 24 }}>
+            <Input
+              value={renameInputValue}
+              onChange={(e) => {
+                setRenameInputValue(e.target.value);
+                setRenameError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  const trimmed = renameInputValue.trim();
+                  if (!trimmed) {
+                    setRenameError('会话名称不能为空');
+                    return;
+                  }
+                  if (trimmed.length > 50) {
+                    setRenameError('会话名称不能超过50个字符');
+                    return;
+                  }
+                  const currentName = renameTargetSession?.customName || renameTargetSession?.resolvedTitle || '';
+                  if (trimmed === currentName) {
+                    handleCancelRename();
+                    return;
+                  }
+                  if (renameTargetSession) {
+                    renameMutation.mutateAsync({ sessionId: renameTargetSession.sessionId, customName: trimmed }).then(() => {
+                      handleCancelRename();
+                    }).catch(() => {
+                      // 错误已在 mutation onError 中处理
+                    });
+                  }
+                }
+                if (e.key === 'Escape') {
+                  handleCancelRename();
+                }
+              }}
+              placeholder="输入新的会话名称"
+              maxLength={50}
+              showCount
+              status={renameError ? 'error' : undefined}
+              style={{ borderRadius: 12 }}
+              autoFocus
+            />
+            {renameError && (
+              <Typography.Text type="danger" style={{ display: 'block', marginTop: 8, fontSize: 12 }}>
+                {renameError}
+              </Typography.Text>
+            )}
+          </div>
+        </div>
+      </Modal>
+      <SessionDeleteConfirm
+        session={deleteTargetSession}
+        open={deleteModalOpen}
+        loading={deleteViewMutation.isPending}
+        onCancel={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 };
 
 export default MessagesPage;
-
-

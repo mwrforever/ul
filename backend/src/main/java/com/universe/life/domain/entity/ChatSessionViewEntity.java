@@ -18,11 +18,13 @@ public class ChatSessionViewEntity {
     private String lastMessage;
     private LocalDateTime lastMessageTime;
     private Integer deletedView;
+    private String customName;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     private Integer deleted;
     private Integer version;
-@Override
+
+    @Override
     public boolean equals(Object o) {
         if (this == o) { return true; }
         if (!(o instanceof ChatSessionViewEntity that)) { return false; }

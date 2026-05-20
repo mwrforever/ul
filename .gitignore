@@ -2,6 +2,7 @@
 .idea/
 .vscode/
 *.iml
+.windsuf
 
 # OS
 .DS_Store

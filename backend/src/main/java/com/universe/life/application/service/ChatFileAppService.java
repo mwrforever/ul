@@ -21,6 +21,8 @@ import com.universe.life.interfaces.rest.dto.ChatFileSignedItemDTO;
 import com.universe.life.interfaces.rest.dto.ChatFileUploadResultDTO;
 import com.universe.life.interfaces.rest.dto.ChatUploadCredentialDTO;
 import com.universe.life.interfaces.rest.dto.ChatUploadCredentialRequestDTO;
+import com.universe.life.interfaces.rest.dto.AppealFileCommitDTO;
+import com.universe.life.interfaces.rest.dto.AppealUploadCredentialRequestDTO;
 import com.universe.life.interfaces.rest.dto.FileDownloadUrlDTO;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -222,6 +224,101 @@ public class ChatFileAppService {
     private int resolveChatSignExpireMinutes() {
         int minutes = cosStorageProperties.getChatSignExpireMinutes();
         return Math.max(1, Math.min(minutes, 180));
+    }
+
+    // 申诉文件上传相关方法（复用聊天文件基础设施，但简化流程）
+    public ChatUploadCredentialDTO createAppealUploadCredential(AppealUploadCredentialRequestDTO requestDTO) {
+        Long currentUserId = securityUserContext.requireUserId();
+        chatFileDomainService.validateFileSize(requestDTO.getFileSize());
+
+        String tempObjectKey = chatFileDomainService.buildTempObjectKey(LocalDateTime.now(), requestDTO.getFileName());
+        TemporaryCredential credential = temporaryCredentialRepository.issueChatUploadCredential(tempObjectKey);
+        LocalDateTime expireAt = LocalDateTime.ofInstant(Instant.ofEpochSecond(credential.expiredTime()), ZoneId.systemDefault());
+        long cacheTtlSeconds = Math.max(0, credential.expiredTime() - Instant.now().getEpochSecond() - 30);
+
+        // 使用"appeal_"前缀作为sessionId标识申诉文件
+        ChatFileAssetEntity assetEntity = new ChatFileAssetEntity();
+        assetEntity.setSessionId("appeal_" + currentUserId);
+        assetEntity.setUploaderUserId(currentUserId);
+        assetEntity.setTempBucket(cosStorageProperties.getEffectiveTempBucket());
+        assetEntity.setTempObjectKey(tempObjectKey);
+        assetEntity.setOriginalFileName(chatFileDomainService.sanitizeOriginalName(requestDTO.getFileName()));
+        assetEntity.setContentType(requestDTO.getContentType());
+        assetEntity.setFileSize(requestDTO.getFileSize());
+        assetEntity.setStatus(ChatFileAssetStatus.UPLOADING.name());
+        assetEntity.setCreateTime(LocalDateTime.now());
+        assetEntity.setUpdateTime(LocalDateTime.now());
+        assetEntity.setCreateBy(currentUserId);
+        assetEntity.setUpdateBy(currentUserId);
+        assetEntity.setDeleted(0);
+        assetEntity.setVersion(0);
+        chatFileAssetRepository.save(assetEntity);
+
+        return new ChatUploadCredentialDTO(
+                cosStorageProperties.getEffectiveTempBucket(),
+                cosStorageProperties.getRegion(),
+                tempObjectKey,
+                credential.tmpSecretId(),
+                credential.tmpSecretKey(),
+                credential.sessionToken(),
+                credential.startTime(),
+                credential.expiredTime(),
+                expireAt,
+                cacheTtlSeconds);
+    }
+
+    public ChatFileUploadResultDTO commitAppealUploadedFile(AppealFileCommitDTO commitDTO) {
+        Long currentUserId = securityUserContext.requireUserId();
+        String tempObjectKey = chatFileDomainService.normalizeObjectKey(commitDTO.getTempObjectKey());
+        chatFileDomainService.validateTempObjectKey(tempObjectKey);
+
+        String sessionId = "appeal_" + currentUserId;
+        ChatFileAssetEntity assetEntity = chatFileAssetRepository
+                .findBySessionIdAndTempObjectKeyAndUploaderUserId(sessionId, tempObjectKey, currentUserId)
+                .orElseThrow(() -> new BizException(400, ErrorMessageConstants.CHAT_FILE_ASSET_NOT_FOUND));
+
+        // 已提交的请求直接幂等返回
+        if (ChatFileAssetStatus.COMMITTED.name().equals(assetEntity.getStatus())
+                && assetEntity.getFormalObjectKey() != null
+                && !assetEntity.getFormalObjectKey().isBlank()) {
+            return buildUploadResultFromCommittedAsset(assetEntity, commitDTO.getContentType());
+        }
+
+        if (!chatFileProcessLockRepository.tryLockCommit(tempObjectKey)) {
+            throw new BizException(409, ErrorMessageConstants.CHAT_FILE_COMMIT_PROCESSING);
+        }
+
+        String formalObjectKey = chatFileDomainService.buildFormalObjectKey(LocalDateTime.now(), commitDTO.getOriginalFileName());
+        String tempBucket = cosStorageProperties.getEffectiveTempBucket();
+        String formalBucket = cosStorageProperties.getEffectiveFormalBucket();
+        try {
+            objectStorageRepository.copyObject(tempBucket, tempObjectKey, formalBucket, formalObjectKey);
+            objectStorageRepository.deleteObject(tempBucket, tempObjectKey);
+
+            StoredObjectMetadata metadata = objectStorageRepository.getObjectMetadata(formalBucket, formalObjectKey);
+            String contentType = chatFileDomainService.resolveContentType(metadata.contentType(), commitDTO.getContentType());
+
+            assetEntity.setFormalBucket(formalBucket);
+            assetEntity.setFormalObjectKey(formalObjectKey);
+            assetEntity.setStatus(ChatFileAssetStatus.COMMITTED.name());
+            assetEntity.setCommitTime(LocalDateTime.now());
+            assetEntity.setContentType(contentType);
+            assetEntity.setFileSize(metadata.contentLength());
+            assetEntity.setUpdateTime(LocalDateTime.now());
+            assetEntity.setUpdateBy(currentUserId);
+            chatFileAssetRepository.save(assetEntity);
+
+            return buildUploadResult(assetEntity, metadata.contentLength(), contentType);
+        } catch (Exception exception) {
+            assetEntity.setStatus(ChatFileAssetStatus.FAILED.name());
+            assetEntity.setUpdateTime(LocalDateTime.now());
+            assetEntity.setUpdateBy(currentUserId);
+            chatFileAssetRepository.save(assetEntity);
+            log.warn("appeal file commit failed, tempObjectKey={}, formalObjectKey={}", tempObjectKey, formalObjectKey, exception);
+            throw new BizException(500, ErrorMessageConstants.CHAT_FILE_COMMIT_FAILED);
+        } finally {
+            chatFileProcessLockRepository.unlockCommit(tempObjectKey);
+        }
     }
 }
 

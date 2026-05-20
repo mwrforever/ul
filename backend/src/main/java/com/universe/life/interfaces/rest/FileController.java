@@ -11,6 +11,8 @@ import com.universe.life.interfaces.rest.dto.ChatFileSignRequestDTO;
 import com.universe.life.interfaces.rest.dto.ChatFileUploadResultDTO;
 import com.universe.life.interfaces.rest.dto.ChatUploadCredentialDTO;
 import com.universe.life.interfaces.rest.dto.ChatUploadCredentialRequestDTO;
+import com.universe.life.interfaces.rest.dto.AppealFileCommitDTO;
+import com.universe.life.interfaces.rest.dto.AppealUploadCredentialRequestDTO;
 import com.universe.life.interfaces.rest.dto.FileDownloadUrlDTO;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
@@ -71,6 +73,17 @@ public class FileController {
     public ApiResponseDTO<ChatFileBatchSignResultDTO> signChatFiles(
             @Valid @RequestBody ChatFileBatchSignRequestDTO requestDTO) {
         return ApiResponseDTO.success(chatFileAppService.signChatFiles(requestDTO));
+    }
+
+    @PostMapping("/appeal/upload-credential")
+    public ApiResponseDTO<ChatUploadCredentialDTO> createAppealUploadCredential(
+            @Valid @RequestBody AppealUploadCredentialRequestDTO requestDTO) {
+        return ApiResponseDTO.success(chatFileAppService.createAppealUploadCredential(requestDTO));
+    }
+
+    @PostMapping("/appeal/commit")
+    public ApiResponseDTO<ChatFileUploadResultDTO> commitAppealFile(@Valid @RequestBody AppealFileCommitDTO commitDTO) {
+        return ApiResponseDTO.success(chatFileAppService.commitAppealUploadedFile(commitDTO));
     }
 }
 

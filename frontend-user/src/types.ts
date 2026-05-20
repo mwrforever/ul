@@ -59,6 +59,7 @@ export interface IAppeal {
   status: 'WAIT_PROCESSING' | 'PROCESSING' | 'COMPLETED' | string;
   processResult?: string;
   processNote?: string;
+  evidenceUrls?: string;
   updateTime?: string;
   createTime?: string;
 }
@@ -112,6 +113,7 @@ export interface IChatSession {
   unreadCount: number;
   lastMessage: string;
   lastMessageTime: string;
+  customName?: string;
 }
 
 export interface IAvatarUploadResult {

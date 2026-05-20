@@ -24,6 +24,7 @@ public class ChatSessionViewPO {
     private String lastMessage;
     private LocalDateTime lastMessageTime;
     private Integer deletedView;
+    private String customName;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     @TableLogic

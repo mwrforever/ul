@@ -11,6 +11,7 @@ import com.universe.life.domain.enums.OrderStatus;
 import com.universe.life.domain.repository.AppealRepository;
 import com.universe.life.domain.repository.OrderRepository;
 import com.universe.life.domain.repository.PaymentRepository;
+import com.universe.life.interfaces.rest.dto.AppealContinueDTO;
 import com.universe.life.interfaces.rest.dto.AppealMediationDTO;
 import com.universe.life.interfaces.rest.dto.AppealProcessDTO;
 import com.universe.life.interfaces.rest.dto.AppealSubmitDTO;
@@ -63,6 +64,13 @@ public class AppealAppService {
         if (!USER_APPEAL_ALLOWED_STATUS.contains(orderEntity.getStatus())) {
             throw new BizException(400, ErrorMessageConstants.ORDER_STATUS_INVALID);
         }
+        // 检查该订单是否已有未完成的申诉
+        List<AppealEntity> existingAppeals = appealRepository.queryByOrderId(orderEntity.getId());
+        for (AppealEntity existing : existingAppeals) {
+            if (existing.getStatus() != AppealStatus.COMPLETED) {
+                throw new BizException(400, ErrorMessageConstants.APPEAL_ALREADY_EXISTS_NOT_COMPLETED);
+            }
+        }
         AppealEntity appealEntity = new AppealEntity();
         appealEntity.setOrderId(appealSubmitDTO.getOrderId());
         appealEntity.setApplicantUserId(userId);
@@ -113,7 +121,7 @@ public class AppealAppService {
         appealEntity.setUpdateTime(now);
         AppealEntity saved = appealRepository.saveAppeal(appealEntity);
 
-        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "\\u7533\\u8bc9\\u5df2\\u8fdb\\u5165\\u5ba2\\u670d\\u534f\\u8c03\\u9636\\u6bb5\\uff0c\\u8bf7\\u5728\\u4f1a\\u8bdd\\u4e2d\\u6c9f\\u901a\\u5904\\u7406\\u3002");
+        createAppealPrivateSessions(saved, orderEntity, appealProcessDTO.getStaffUserId(), "申诉已进入客服协调阶段，请在会话中沟通处理。");
         return saved;
     }
 
@@ -179,7 +187,39 @@ public class AppealAppService {
         appealEntity.setUpdateTime(LocalDateTime.now());
         appealEntity.setProcessNote(transferDTO.getTransferNote());
         AppealEntity saved = appealRepository.saveAppeal(appealEntity);
-        createAppealPrivateSessions(saved, orderEntity, transferDTO.getToStaffUserId(), "\\u7533\\u8bc9\\u5df2\\u5b8c\\u6210\\u5ba2\\u670d\\u8f6c\\u63a5\\uff0c\\u8bf7\\u4e0e\\u65b0\\u5ba2\\u670d\\u7ee7\\u7eed\\u6c9f\\u901a\\u3002");
+        createAppealPrivateSessions(saved, orderEntity, transferDTO.getToStaffUserId(), "申诉已完成客服转接，请与新客服继续沟通。");
+        return saved;
+    }
+
+    public AppealEntity continueOriginalFlow(Long appealId, AppealContinueDTO continueDTO) {
+        AppealEntity appealEntity = requireAppeal(appealId);
+        if (AppealStatus.PROCESSING != appealEntity.getStatus()) {
+            throw new BizException(400, ErrorMessageConstants.APPEAL_NOT_IN_PROCESSING_STATUS);
+        }
+        
+        // 如果尚未分配客服，自动分配当前操作员
+        if (appealEntity.getAssignedStaffUserId() == null) {
+            appealEntity.setAssignedStaffUserId(continueDTO.getStaffUserId());
+        } else if (!appealEntity.getAssignedStaffUserId().equals(continueDTO.getStaffUserId())) {
+            throw new BizException(403, ErrorMessageConstants.STAFF_NOT_ASSIGNED_TO_APPEAL);
+        }
+
+        OrderEntity orderEntity = requireOrder(appealEntity.getOrderId());
+        
+        // 恢复订单为进行中状态（固定为 IN_PROGRESS）
+        orderEntity.setStatus(OrderStatus.IN_PROGRESS);
+        orderEntity.setUpdateTime(LocalDateTime.now());
+        orderRepository.saveOrder(orderEntity);
+
+        // 完成申诉
+        appealEntity.setProcessResult("CONTINUED");
+        appealEntity.setProcessNote(continueDTO.getProcessNote());
+        appealEntity.setStatus(AppealStatus.COMPLETED);
+        appealEntity.setUpdateTime(LocalDateTime.now());
+        AppealEntity saved = appealRepository.saveAppeal(appealEntity);
+
+        createAppealPrivateSessions(saved, orderEntity, continueDTO.getStaffUserId(), 
+            "申诉已处理完毕，订单将继续按原流程执行。");
         return saved;
     }
 
@@ -300,6 +340,7 @@ public class AppealAppService {
                 + ", action=" + settlementAction
                 + ", delta=" + deltaAmount.abs();
     }
+
     private AppealEntity requireAppeal(Long appealId) {
         return appealRepository.findById(appealId)
                 .orElseThrow(() -> new BizException(404, ErrorMessageConstants.APPEAL_NOT_FOUND));

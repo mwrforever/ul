@@ -33,7 +33,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ApiResponseDTO<Void> handleMaxUploadSize(MaxUploadSizeExceededException exception, HttpServletRequest request) {
         log.warn("max upload size exceeded, uri={}", request.getRequestURI(), exception);
-        return ApiResponseDTO.fail(400, "\u4e0a\u4f20\u6587\u4ef6\u8fc7\u5927\uff0c\u8bf7\u4e0d\u8981\u8d85\u8fc7 100MB");
+        return ApiResponseDTO.fail(400, "上传文件过大，请不要超过 100MB");
     }
 
     @ExceptionHandler(Exception.class)

@@ -8,6 +8,7 @@
   Empty,
   Input,
   List,
+  Modal,
   Space,
   Tag,
   Typography,
@@ -15,7 +16,10 @@
 } from 'antd';
 import {
   DownloadOutlined,
+  EditOutlined,
   ExclamationCircleFilled,
+  CloseOutlined,
+  CheckOutlined,
   FileImageOutlined,
   FileOutlined,
   FilePdfOutlined,
@@ -27,6 +31,7 @@ import {
   PaperClipOutlined,
   SearchOutlined,
   SendOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +41,7 @@ import COS from 'cos-js-sdk-v5';
 import { apiGet, apiPost } from '../services/http';
 import { createChatClient } from '../services/ws';
 import RefreshButton from '../components/RefreshButton';
+import FilePreviewModal, { type IPreviewFile, type PreviewFileType } from '../components/FilePreviewModal';
 import type { TRootState } from '../store';
 import type { IAppeal, IChatFileUploadResult, IChatMessage, IChatSession, IChatUploadCredential, IOrder, IPageResult, ITask } from '../types/api';
 
@@ -148,12 +154,17 @@ const parseAppealSession = (sessionId: string): { appealId: number; participantU
 };
 
 const resolveSessionTitle = (
-  sessionId: string,
+  session: IChatSession,
   taskTitleMap: Map<number, string>,
   orderMap: Map<number, IOrder>,
   appealOrderMap: Map<number, number>,
   viewerUserId: number | null,
 ): string => {
+  // 优先使用自定义名称
+  if (session.customName) {
+    return session.customName;
+  }
+  const sessionId = session.sessionId;
   const taskMatch = sessionId.match(taskSessionMatcher);
   if (taskMatch) {
     const taskId = Number(taskMatch[1] ?? taskMatch[4]);
@@ -230,7 +241,28 @@ const renderFileIcon = (ext: string): ReactNode => {
   return <FileOutlined />;
 };
 
-const renderLinkText = (content: string, keyPrefix: string, resolveFileUrl?: (url: string) => string): ReactNode[] => {
+const getPreviewFileType = (ext: string): PreviewFileType => {
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+    return 'image';
+  }
+  if (ext === 'pdf') {
+    return 'pdf';
+  }
+  if (ext === 'txt' || ext === 'md') {
+    return 'txt';
+  }
+  if (ext === 'doc' || ext === 'docx') {
+    return 'doc';
+  }
+  return 'unknown';
+};
+
+const renderLinkText = (
+  content: string,
+  keyPrefix: string,
+  resolveFileUrl?: (url: string) => string,
+  onImageClick?: (url: string) => void,
+): ReactNode[] => {
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let linkIndex = 0;
@@ -245,9 +277,14 @@ const renderLinkText = (content: string, keyPrefix: string, resolveFileUrl?: (ur
     const resolvedUrl = resolveFileUrl ? resolveFileUrl(matched) : matched;
     if (isImageLink(resolvedUrl)) {
       nodes.push(
-        <a key={`img-link-${linkIndex}`} href={resolvedUrl} target="_blank" rel="noreferrer">
+        <button
+          key={`img-link-${linkIndex}`}
+          type="button"
+          className="admin-chat-image-btn"
+          onClick={() => onImageClick?.(matched)}
+        >
           <img src={resolvedUrl} alt="chat-attachment" className="admin-chat-image" />
-        </a>,
+        </button>,
       );
     } else {
       nodes.push(
@@ -268,7 +305,12 @@ const renderLinkText = (content: string, keyPrefix: string, resolveFileUrl?: (ur
   return nodes.length > 0 ? nodes : renderTextWithBreak(content, keyPrefix);
 };
 
-const renderMessageContent = (content: string, resolveFileUrl?: (url: string) => string): ReactNode[] => {
+const renderMessageContent = (
+  content: string,
+  resolveFileUrl?: (url: string) => string,
+  onPreview?: (url: string, name: string) => void,
+  onDownload?: (url: string, name: string) => void,
+): ReactNode[] => {
   const blocks = content.split(/\n{2,}/);
   const nodes: ReactNode[] = [];
 
@@ -285,15 +327,25 @@ const renderMessageContent = (content: string, resolveFileUrl?: (url: string) =>
       const fileName = attachmentMatch[1].trim() || '附件';
       if (isImageLink(resolvedFileUrl)) {
         nodes.push(
-          <a key={`img-link-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer">
+          <button
+            key={`img-link-${index}`}
+            type="button"
+            className="admin-chat-image-btn"
+            onClick={() => onPreview?.(fileUrl, fileName)}
+          >
             <img src={resolvedFileUrl} alt={fileName} className="admin-chat-image" />
-          </a>,
+          </button>,
         );
         return;
       }
       const ext = getFileExt(fileName, resolvedFileUrl);
       nodes.push(
-        <a key={`file-link-${index}`} href={resolvedFileUrl} target="_blank" rel="noreferrer" className="admin-chat-file-card">
+        <button
+          key={`file-link-${index}`}
+          type="button"
+          className="admin-chat-file-card"
+          onClick={() => onPreview?.(fileUrl, fileName)}
+        >
           <span className="admin-chat-file-icon">{renderFileIcon(ext)}</span>
           <span className="admin-chat-file-info">
             <Typography.Text className="admin-chat-file-name" ellipsis={{ tooltip: fileName }}>
@@ -303,17 +355,25 @@ const renderMessageContent = (content: string, resolveFileUrl?: (url: string) =>
               {ext ? ext.toUpperCase() : 'FILE'}
             </Typography.Text>
           </span>
-          <span className="admin-chat-file-action">
+          <span
+            className="admin-chat-file-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDownload?.(fileUrl, fileName);
+            }}
+            role="button"
+            tabIndex={0}
+          >
             <DownloadOutlined />
             下载
           </span>
-        </a>,
+        </button>,
       );
       return;
     }
     nodes.push(
       <span key={`text-${index}`} className="admin-chat-text-block">
-        {renderLinkText(trimmedBlock, `seg-${index}`, resolveFileUrl)}
+        {renderLinkText(trimmedBlock, `seg-${index}`, resolveFileUrl, (url) => onPreview?.(url, '图片'))}
       </span>,
     );
   });
@@ -321,7 +381,7 @@ const renderMessageContent = (content: string, resolveFileUrl?: (url: string) =>
   if (nodes.length > 0) {
     return nodes;
   }
-  return renderLinkText(content, 'txt-full', resolveFileUrl);
+  return renderLinkText(content, 'txt-full', resolveFileUrl, (url) => onPreview?.(url, '图片'));
 };
 
 const isImageFile = (file: File): boolean => imageMimeMatcher.test(file.type) || imageLinkMatcher.test(file.name);
@@ -495,12 +555,23 @@ const ChatPage = () => {
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [signedImageUrlMap, setSignedImageUrlMap] = useState<Record<string, string>>({});
+  const [previewFile, setPreviewFile] = useState<IPreviewFile | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Rename modal state
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
+  const [renameTargetSession, setRenameTargetSession] = useState<IResolvedSession | null>(null);
+  const [renameInputValue, setRenameInputValue] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  // Delete confirm modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteTargetSession, setDeleteTargetSession] = useState<IResolvedSession | null>(null);
   const [messageApi, contextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const pendingReadSessionSet = useRef(new Set<string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const clientRef = useRef(createChatClient(token));
-
+  const chatBodyRef = useRef<HTMLDivElement>(null);
+  const shouldScrollToBottomRef = useRef(true);
   const resolveErrorMessage = (error: unknown, fallback: string): string => {
     const payloadMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
     if (typeof payloadMessage === 'string' && payloadMessage.trim()) {
@@ -632,6 +703,85 @@ const ChatPage = () => {
     },
   });
 
+  const renameMutation = useMutation({
+    mutationFn: async (params: { sessionId: string; customName: string }): Promise<void> => {
+      if (userId === null) {
+        throw new Error('NO_USER_ID');
+      }
+      await apiPost(`/api/admin/chat/sessions/${params.sessionId}/rename`, undefined, {
+        params: { userId, customName: params.customName },
+      });
+    },
+    onSuccess: async () => {
+      messageApi.success('会话已重命名');
+      await queryClient.invalidateQueries({ queryKey: ['chat-sessions', userId] });
+    },
+    onError: (error) => {
+      messageApi.error(resolveErrorMessage(error, '重命名失败'));
+    },
+  });
+
+  const handleRename = (session: IResolvedSession) => {
+    setRenameTargetSession(session);
+    setRenameInputValue(session.customName || session.resolvedTitle || '');
+    setRenameError(null);
+    setRenameModalOpen(true);
+  };
+
+  const handleConfirmRename = async () => {
+    if (!renameTargetSession) return;
+    const trimmed = renameInputValue.trim();
+    if (!trimmed) {
+      setRenameError('会话名称不能为空');
+      return;
+    }
+    if (trimmed.length > 50) {
+      setRenameError('会话名称不能超过50个字符');
+      return;
+    }
+    const currentName = renameTargetSession.customName || renameTargetSession.resolvedTitle || '';
+    if (trimmed === currentName) {
+      setRenameModalOpen(false);
+      setRenameTargetSession(null);
+      return;
+    }
+    try {
+      await renameMutation.mutateAsync({ sessionId: renameTargetSession.sessionId, customName: trimmed });
+      setRenameModalOpen(false);
+      setRenameTargetSession(null);
+    } catch {
+      // 错误已在 mutation onError 中处理
+    }
+  };
+
+  const handleCancelRename = () => {
+    setRenameModalOpen(false);
+    setRenameTargetSession(null);
+    setRenameInputValue('');
+    setRenameError(null);
+  };
+
+  const handleDelete = (session: IResolvedSession) => {
+    setDeleteTargetSession(session);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTargetSession) return;
+    try {
+      await deleteViewMutation.mutateAsync(deleteTargetSession.sessionId);
+      setDeleteModalOpen(false);
+      setDeleteTargetSession(null);
+    } catch {
+      // 错误已在 mutation onError 中处理
+    }
+  };
+
+  const handleCancelDelete = () => {
+    setDeleteModalOpen(false);
+    setDeleteTargetSession(null);
+  };
+
   const sendMutation = useMutation<IChatMessage, unknown, { content: string; localId: string }, { localId: string }>({
     mutationFn: async ({ content: messageContent }) => {
       if (!selectedSessionId || userId === null) {
@@ -726,7 +876,7 @@ const ChatPage = () => {
   const resolvedSessions = useMemo<IResolvedSession[]>(() => {
     return (sessionQuery.data ?? []).map((item) => ({
       ...item,
-      resolvedTitle: resolveSessionTitle(item.sessionId, taskTitleMap, orderMap, appealOrderMap, userId),
+      resolvedTitle: resolveSessionTitle(item, taskTitleMap, orderMap, appealOrderMap, userId),
       lastMessageLower: String(item.lastMessage ?? '').toLowerCase(),
     }));
   }, [appealOrderMap, orderMap, sessionQuery.data, taskTitleMap, userId]);
@@ -762,6 +912,8 @@ const ChatPage = () => {
       releaseAttachmentPreviews(prev);
       return [];
     });
+    // Reset scroll flag when switching sessions
+    shouldScrollToBottomRef.current = true;
   }, [selectedSessionId]);
 
   useEffect(() => () => {
@@ -769,6 +921,25 @@ const ChatPage = () => {
   }, [attachments]);
 
   const messages = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
+
+  // Auto-scroll to bottom when messages load or new messages arrive
+  useEffect(() => {
+    if (messages.length > 0 && chatBodyRef.current && shouldScrollToBottomRef.current) {
+      const container = chatBodyRef.current;
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages]);
+
+  // Scroll to bottom when new message is sent (optimistic update)
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1];
+    if (lastMessage?.senderId === userId && lastMessage?.clientState === 'pending') {
+      if (chatBodyRef.current) {
+        const container = chatBodyRef.current;
+        container.scrollTop = container.scrollHeight;
+      }
+    }
+  }, [messages, userId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -838,6 +1009,34 @@ const ChatPage = () => {
   const resolveDisplayFileUrl = useCallback((url: string): string => {
     return signedImageUrlMap[url] ?? url;
   }, [signedImageUrlMap]);
+
+  const handleOpenPreview = useCallback((fileUrl: string, fileName: string) => {
+    const ext = getFileExt(fileName, fileUrl);
+    const type = getPreviewFileType(ext);
+    const resolvedUrl = resolveDisplayFileUrl(fileUrl);
+    setPreviewFile({
+      url: resolvedUrl,
+      name: fileName,
+      type,
+    });
+    setPreviewOpen(true);
+  }, [resolveDisplayFileUrl]);
+
+  const handleClosePreview = () => {
+    setPreviewOpen(false);
+    setTimeout(() => setPreviewFile(null), 300);
+  };
+
+  const handleDownloadFile = useCallback((fileUrl: string, fileName: string) => {
+    const resolvedUrl = resolveDisplayFileUrl(fileUrl);
+    const link = document.createElement('a');
+    link.href = resolvedUrl;
+    link.download = fileName;
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }, [resolveDisplayFileUrl]);
 
   const markSessionReadIfNeeded = useCallback((session?: IResolvedSession) => {
     if (!session || session.unreadCount <= 0) {
@@ -944,14 +1143,15 @@ const ChatPage = () => {
     });
   };
 
-  const sessionMenu = (record: IChatSession): MenuProps => ({
+  const sessionMenu = (record: IResolvedSession): MenuProps => ({
     items: [
       { key: 'open', label: '打开会话' },
       { key: 'read', label: '标记已读' },
+      { key: 'rename', label: '重命名' },
       { key: 'top', label: record.topFlag === 1 ? '取消置顶' : '置顶' },
       { key: 'mute', label: record.muteFlag === 1 ? '取消免打扰' : '免打扰' },
       { type: 'divider' },
-      { key: 'delete', label: '删除会话', danger: true },
+      { key: 'delete', label: '隐藏会话', danger: true },
     ],
     onClick: ({ key }) => {
       if (key === 'open') {
@@ -960,6 +1160,10 @@ const ChatPage = () => {
       }
       if (key === 'read') {
         markReadMutation.mutate(record.sessionId);
+        return;
+      }
+      if (key === 'rename') {
+        handleRename(record);
         return;
       }
       if (key === 'top') {
@@ -1071,18 +1275,6 @@ const ChatPage = () => {
                         setSelectedSessionId(item.sessionId);
                         markSessionReadIfNeeded(item);
                       }}
-                      actions={[
-                        <Dropdown key="actions" menu={sessionMenu(item)} trigger={['hover']}>
-                          <Button
-                            type="text"
-                            icon={<MoreOutlined />}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                            }}
-                          />
-                        </Dropdown>,
-                      ]}
                     >
                       <List.Item.Meta
                         avatar={<Avatar className="admin-message-avatar" icon={<MessageOutlined />} />}
@@ -1095,8 +1287,14 @@ const ChatPage = () => {
                           </Space>
                         )}
                         description={(
-                          <Space direction="vertical" size={2}>
-                            <Typography.Text ellipsis>{item.lastMessage || '暂无消息'}</Typography.Text>
+                          <Space direction="vertical" size={2} style={{ maxWidth: '100%' }}>
+                            <Typography.Text ellipsis={{ tooltip: item.lastMessage }}>
+                              {item.lastMessage
+                                ? item.lastMessage.length > 30
+                                  ? `${item.lastMessage.slice(0, 30)}...`
+                                  : item.lastMessage
+                                : '暂无消息'}
+                            </Typography.Text>
                             <Typography.Text type="secondary">{item.lastMessageTime || '-'}</Typography.Text>
                           </Space>
                         )}
@@ -1124,13 +1322,42 @@ const ChatPage = () => {
                       </div>
                     </Space>
                     <Space>
+                      <Dropdown
+                        menu={{
+                          items: [
+                            { key: 'read', label: '标记已读' },
+                            { key: 'rename', label: '重命名' },
+                            { key: 'top', label: activeSession.topFlag === 1 ? '取消置顶' : '置顶' },
+                            { key: 'mute', label: activeSession.muteFlag === 1 ? '取消免打扰' : '免打扰' },
+                            { type: 'divider' },
+                            { key: 'delete', label: '隐藏会话', danger: true },
+                          ],
+                          onClick: ({ key }) => {
+                            if (key === 'read') {
+                              markReadMutation.mutate(activeSession.sessionId);
+                            } else if (key === 'rename') {
+                              handleRename(activeSession);
+                            } else if (key === 'top') {
+                              topMutation.mutate({ sessionId: activeSession.sessionId, topFlag: activeSession.topFlag === 1 ? 0 : 1 });
+                            } else if (key === 'mute') {
+                              muteMutation.mutate({ sessionId: activeSession.sessionId, muteFlag: activeSession.muteFlag === 1 ? 0 : 1 });
+                            } else if (key === 'delete') {
+                              handleDelete(activeSession);
+                            }
+                          },
+                        }}
+                        trigger={['click']}
+                        placement="bottomRight"
+                      >
+                        <Button type="text" icon={<MoreOutlined />} />
+                      </Dropdown>
                       {activeSession.unreadCount > 0 ? <Tag color="orange">未读 {activeSession.unreadCount}</Tag> : <Tag color="green">已读</Tag>}
                       {activeSession.muteFlag === 1 ? <Tag>免打扰</Tag> : null}
                     </Space>
                   </Space>
                 </div>
 
-                <div className="admin-message-chat-body" onScroll={handleMessageScroll}>
+                <div className="admin-message-chat-body" ref={chatBodyRef} onScroll={handleMessageScroll}>
                   {historyQuery.isLoading ? <Typography.Text type="secondary">加载消息中...</Typography.Text> : null}
                   {historyQuery.isError ? (
                     <Alert showIcon type="error" message={resolveErrorMessage(historyQuery.error, '消息记录加载失败')} />
@@ -1164,7 +1391,7 @@ const ChatPage = () => {
                                   {mine && item.clientState === 'failed' ? (
                                     <ExclamationCircleFilled className="admin-message-inline-status failed" title={item.errorMessage || '发送失败'} />
                                   ) : null}
-                                  <div className="admin-message-content-body">{renderMessageContent(item.content, resolveDisplayFileUrl)}</div>
+                                  <div className="admin-message-content-body">{renderMessageContent(item.content, resolveDisplayFileUrl, handleOpenPreview, handleDownloadFile)}</div>
                                 </div>
                               </div>
                             </List.Item>
@@ -1176,77 +1403,80 @@ const ChatPage = () => {
                 </div>
 
                 <div className="admin-message-input-wrap">
-                  <div className="admin-message-composer-shell">
-                    <div className="admin-message-composer-head">
-                      <Typography.Text strong>消息编辑区</Typography.Text>
-                      <Typography.Text type="secondary">Enter 发送，Shift + Enter 换行</Typography.Text>
+                  {attachments.length > 0 && (
+                    <div className="admin-message-attachment-strip">
+                      {attachments.map((item) => {
+                        const ext = getFileExt(item.fileName, item.fileUrl);
+                        return (
+                          <div key={item.id} className="admin-message-attachment-chip">
+                            {item.isImage && item.previewUrl ? (
+                              <img src={item.previewUrl} alt={item.fileName} className="admin-message-attachment-chip-thumb" />
+                            ) : (
+                              <span className="admin-message-attachment-chip-icon">{renderFileIcon(ext)}</span>
+                            )}
+                            <span className="admin-message-attachment-chip-name" title={item.fileName}>
+                              {item.fileName.length > 20 ? `${item.fileName.slice(0, 20)}...` : item.fileName}
+                            </span>
+                            <span className="admin-message-attachment-chip-size">{(item.fileSize / 1024).toFixed(0)}KB</span>
+                            <button
+                              type="button"
+                              className="admin-message-attachment-chip-remove"
+                              onClick={() => removeAttachment(item.id)}
+                              title="移除"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
+                  )}
+
+                  <div className="admin-message-composer">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={async (event) => {
+                        const files = Array.from(event.target.files ?? []);
+                        await handlePickFiles(files);
+                        event.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="admin-message-composer-attach"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingAttachment || !selectedSessionId}
+                      title="添加附件"
+                    >
+                      {uploadingAttachment ? <LoadingOutlined /> : <PaperClipOutlined />}
+                    </button>
 
                     <Input.TextArea
-                      className="admin-message-textarea"
+                      className="admin-message-composer-input"
                       value={content}
                       onChange={(event) => setContent(event.target.value)}
-                      autoSize={{ minRows: 3, maxRows: 7 }}
+                      autoSize={{ minRows: 1, maxRows: 6 }}
                       onPressEnter={handleComposerPressEnter}
-                      placeholder="输入消息内容，支持图片或文件发送"
+                      placeholder={selectedSessionId ? '输入消息...' : '请选择会话'}
                       disabled={!selectedSessionId}
                     />
 
-                    {attachments.length > 0 ? (
-                      <div className="admin-message-attachment-list">
-                        {attachments.map((item) => (
-                          <div key={item.id} className="admin-message-attachment-card">
-                            {item.isImage && item.previewUrl ? (
-                              <img src={item.previewUrl} alt={item.fileName} className="admin-message-attachment-thumb" />
-                            ) : null}
-                            <div className="admin-message-attachment-meta">
-                              <Typography.Text ellipsis={{ tooltip: item.fileName }}>
-                                {item.fileName}
-                              </Typography.Text>
-                              <Typography.Text type="secondary">
-                                {(item.fileSize / 1024).toFixed(1)}KB
-                              </Typography.Text>
-                            </div>
-                            <Button size="small" type="text" onClick={() => removeAttachment(item.id)}>
-                              移除
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
+                    <button
+                      type="button"
+                      className="admin-message-composer-send"
+                      onClick={submitMessage}
+                      disabled={!canSubmit}
+                    >
+                      <SendOutlined />
+                    </button>
+                  </div>
 
-                    <div className="admin-message-input-actions">
-                      <Space>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          multiple
-                          style={{ display: 'none' }}
-                          onChange={async (event) => {
-                            const files = Array.from(event.target.files ?? []);
-                            await handlePickFiles(files);
-                            event.target.value = '';
-                          }}
-                        />
-                        <Button
-                          icon={<PaperClipOutlined />}
-                          onClick={() => fileInputRef.current?.click()}
-                          loading={uploadingAttachment}
-                          disabled={!selectedSessionId}
-                        >
-                          添加附件
-                        </Button>
-                      </Space>
-                      <Button
-                        type="primary"
-                        icon={<SendOutlined />}
-                        onClick={submitMessage}
-                        disabled={!canSubmit}
-                        loading={sendMutation.isPending}
-                      >
-                        发送
-                      </Button>
-                    </div>
+                  <div className="admin-message-composer-hint">
+                    <span>Enter 发送 · Shift + Enter 换行</span>
+                    <span>{content.length} 字</span>
                   </div>
                 </div>
               </div>
@@ -1254,6 +1484,177 @@ const ChatPage = () => {
           </section>
         </div>
       </Card>
+      <FilePreviewModal open={previewOpen} file={previewFile} onClose={handleClosePreview} />
+
+      {/* 重命名模态框 */}
+      <Modal
+        title={
+          <div style={{ textAlign: 'center' }}>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                margin: '0 auto 16px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <EditOutlined style={{ fontSize: 28, color: '#ffffff' }} />
+            </div>
+            <Typography.Title level={5} style={{ margin: 0, color: '#1e1b4b', fontWeight: 600 }}>
+              重命名会话
+            </Typography.Title>
+          </div>
+        }
+        open={renameModalOpen}
+        onCancel={handleCancelRename}
+        centered
+        width={420}
+        closable={false}
+        maskClosable={!renameMutation.isPending}
+        keyboard={!renameMutation.isPending}
+        destroyOnClose={true}
+        footer={
+          <Space style={{ width: '100%', justifyContent: 'center', padding: '0 0 24px' }}>
+            <Button onClick={handleCancelRename} disabled={renameMutation.isPending} icon={<CloseOutlined />}>
+              取消
+            </Button>
+            <Button
+              type="primary"
+              onClick={handleConfirmRename}
+              loading={renameMutation.isPending}
+              disabled={!renameInputValue.trim()}
+              icon={<CheckOutlined />}
+              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)', border: 'none' }}
+            >
+              确认
+            </Button>
+          </Space>
+        }
+      >
+        <div style={{ padding: '0 24px' }}>
+          <div
+            style={{
+              background: '#f5f3ff',
+              borderRadius: 12,
+              padding: '12px 16px',
+              marginBottom: 20,
+              border: '1px solid #ddd6fe',
+              textAlign: 'center',
+            }}
+          >
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 4, color: '#8b5cf6' }}>
+              当前名称
+            </Typography.Text>
+            <Typography.Text style={{ display: 'block', fontSize: 14, color: '#4c1d95', fontWeight: 500 }} ellipsis>
+              {renameTargetSession?.customName || renameTargetSession?.resolvedTitle || ''}
+            </Typography.Text>
+          </div>
+
+          <div style={{ marginBottom: 24 }}>
+            <Input
+              value={renameInputValue}
+              onChange={(e) => {
+                setRenameInputValue(e.target.value);
+                setRenameError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleConfirmRename();
+                }
+                if (e.key === 'Escape') {
+                  handleCancelRename();
+                }
+              }}
+              placeholder="输入新的会话名称"
+              maxLength={50}
+              showCount
+              status={renameError ? 'error' : undefined}
+              style={{ borderRadius: 12 }}
+              autoFocus
+            />
+            {renameError && (
+              <Typography.Text type="danger" style={{ display: 'block', marginTop: 8, fontSize: 12 }}>
+                {renameError}
+              </Typography.Text>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* 删除确认对话框 */}
+      <Modal
+        title={
+          <div style={{ textAlign: 'center' }}>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                margin: '0 auto 16px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <WarningOutlined style={{ fontSize: 28, color: '#ffffff' }} />
+            </div>
+            <Typography.Title level={5} style={{ margin: 0, color: '#7f1d1d', fontWeight: 600 }}>
+              隐藏会话
+            </Typography.Title>
+          </div>
+        }
+        open={deleteModalOpen}
+        onCancel={handleCancelDelete}
+        centered
+        width={400}
+        closable={false}
+        maskClosable={!deleteViewMutation.isPending}
+        keyboard={!deleteViewMutation.isPending}
+        destroyOnClose={true}
+        footer={
+          <Space style={{ width: '100%', justifyContent: 'center', padding: '0 0 24px' }}>
+            <Button onClick={handleCancelDelete} disabled={deleteViewMutation.isPending} icon={<CloseOutlined />}>
+              取消
+            </Button>
+            <Button
+              type="primary"
+              danger
+              onClick={handleConfirmDelete}
+              loading={deleteViewMutation.isPending}
+              icon={<CheckOutlined />}
+            >
+              确认隐藏
+            </Button>
+          </Space>
+        }
+      >
+        <div style={{ padding: '0 24px', textAlign: 'center' }}>
+          <Typography.Paragraph style={{ color: '#7f1d1d', marginBottom: 16 }}>
+            此操作将隐藏该会话，会话中的消息记录仍然保留。
+          </Typography.Paragraph>
+          <div
+            style={{
+              background: '#fef2f2',
+              borderRadius: 12,
+              padding: '12px 16px',
+              border: '1px solid #fecaca',
+            }}
+          >
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 4, color: '#dc2626' }}>
+              待隐藏会话
+            </Typography.Text>
+            <Typography.Text style={{ display: 'block', fontSize: 14, color: '#991b1b', fontWeight: 500 }} ellipsis>
+              {deleteTargetSession?.resolvedTitle || deleteTargetSession?.sessionId || ''}
+            </Typography.Text>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

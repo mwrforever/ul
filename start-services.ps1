@@ -150,15 +150,15 @@ function Start-ServiceProcess {
 
 $services = @()
 
-# $services += Start-ServiceProcess `
-#   -Name "backend" `
-#   -WorkDir (Join-Path $root "backend") `
-#   -EnvFilePath (Join-Path $root "backend/.env.dev") `
-#   -Command "mvn" `
-#   -Args "spring-boot:run" `
-#   -OutLog "backend-live.out.log" `
-#   -ErrLog "backend-live.err.log" `
-#   -StartupGraceSeconds 15
+$services += Start-ServiceProcess `
+  -Name "backend" `
+  -WorkDir (Join-Path $root "backend") `
+  -EnvFilePath (Join-Path $root "backend/.env.dev") `
+  -Command "mvn" `
+  -Args "spring-boot:run" `
+  -OutLog "backend-live.out.log" `
+  -ErrLog "backend-live.err.log" `
+  -StartupGraceSeconds 15
 
 $services += Start-ServiceProcess `
   -Name "frontend-admin" `
